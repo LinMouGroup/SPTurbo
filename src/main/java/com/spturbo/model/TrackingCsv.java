@@ -1,0 +1,130 @@
+package com.spturbo.model;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Tracking CSV 读写工具。
+ *
+ * <p>读取 Detection 输出的 {@code detected_spots.csv}，
+ * 写出 {@code tracked_trajectories.csv} 与 {@code tracking_metrics.csv}。</p>
+ *
+ * @author SPTurbo 开发组
+ * @since 1.5.0
+ */
+public final class TrackingCsv {
+
+    private TrackingCsv() {
+    }
+
+    public static List<TrackingSpot> readSpots(Path path) throws IOException {
+        List<TrackingSpot> spots = new ArrayList<>();
+        try (BufferedReader reader = Files.newBufferedReader(
+                path, StandardCharsets.UTF_8)) {
+            String line = reader.readLine();
+            if (line == null) {
+                return spots;
+            }
+            Map<String, Integer> columns = indexColumns(line);
+            int frameCol = require(columns, "frame");
+            int xCol = require(columns, "x_px");
+            int yCol = require(columns, "y_px");
+
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+                String[] parts = line.split(",", -1);
+                int frame = Integer.parseInt(parts[frameCol].trim());
+                double x = Double.parseDouble(parts[xCol].trim());
+                double y = Double.parseDouble(parts[yCol].trim());
+                spots.add(new TrackingSpot(frame, x, y,
+                        optionalDouble(parts, columns, "sigma_px"),
+                        optionalDouble(parts, columns, "amplitude"),
+                        optionalDouble(parts, columns, "background"),
+                        optionalDouble(parts, columns, "snr"),
+                        optionalDouble(parts, columns, "chi2"),
+                        optionalDouble(parts, columns, "response"),
+                        optionalString(parts, columns, "method")));
+            }
+        }
+        return spots;
+    }
+
+    public static void writeTracks(Path path, List<Track> tracks)
+            throws IOException {
+        try (PrintWriter pw = new PrintWriter(
+                Files.newBufferedWriter(path, StandardCharsets.UTF_8))) {
+            pw.println(Track.csvHeader());
+            for (Track track : tracks) {
+                pw.print(track.toCsv());
+            }
+        }
+    }
+
+    public static void writeMetrics(Path path, TrackingMetrics metrics)
+            throws IOException {
+        try (PrintWriter pw = new PrintWriter(
+                Files.newBufferedWriter(path, StandardCharsets.UTF_8))) {
+            pw.println("ground_truth_available,total_spots,accepted_tracks,"
+                    + "filtered_tracks,mean_track_length,gt_particles,"
+                    + "matched_tracks,unmatched_tracks,mean_rmse_px,"
+                    + "completeness,purity");
+            pw.println(String.format(Locale.US,
+                    "%d,%d,%d,%d,%.3f,%d,%d,%d,%.4f,%.4f,%.4f",
+                    metrics.groundTruthAvailable ? 1 : 0,
+                    metrics.totalSpots, metrics.acceptedTracks,
+                    metrics.filteredTracks, metrics.meanTrackLength,
+                    metrics.gtParticles, metrics.matchedTracks,
+                    metrics.unmatchedTracks, metrics.meanRmsePx,
+                    metrics.completeness, metrics.purity));
+        }
+    }
+
+    private static Map<String, Integer> indexColumns(String header) {
+        Map<String, Integer> columns = new HashMap<>();
+        String[] parts = header.split(",", -1);
+        for (int i = 0; i < parts.length; i++) {
+            columns.put(parts[i].trim().toLowerCase(), i);
+        }
+        return columns;
+    }
+
+    private static int require(Map<String, Integer> columns, String name) {
+        Integer index = columns.get(name);
+        if (index == null) {
+            throw new IllegalArgumentException("Missing column: " + name);
+        }
+        return index;
+    }
+
+    private static double optionalDouble(String[] parts,
+                                         Map<String, Integer> columns,
+                                         String name) {
+        Integer index = columns.get(name);
+        if (index == null || index >= parts.length
+                || parts[index].trim().isEmpty()) {
+            return 0.0;
+        }
+        return Double.parseDouble(parts[index].trim());
+    }
+
+    private static String optionalString(String[] parts,
+                                         Map<String, Integer> columns,
+                                         String name) {
+        Integer index = columns.get(name);
+        if (index == null || index >= parts.length) {
+            return "";
+        }
+        return parts[index].trim();
+    }
+}

@@ -30,13 +30,9 @@ public class SPTFrame extends JFrame {
 
         JPanel panelDenoise = new DenoisePanel();
 
-        JPanel panelDetection = new JPanel(new GridLayout(1, 5));
-        TitledBorder titleDetection = BorderFactory.createTitledBorder("Detection");
-        panelDetection.setBorder(titleDetection);
+        JPanel panelDetection = new DetectionPanel();
 
-        JPanel panelTracking = new JPanel(new GridLayout(1, 5));
-        TitledBorder titleTracking = BorderFactory.createTitledBorder("Tracking");
-        panelTracking.setBorder(titleTracking);
+        JPanel panelTracking = new TrackingPanel();
 
         JPanel panelAnalysis = new JPanel(new GridLayout(1, 5));
         TitledBorder titleAnalysis = BorderFactory.createTitledBorder("Analysis");

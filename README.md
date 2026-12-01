@@ -3,8 +3,8 @@
 > **⚠ 强制阅读（AI 会话）**：读完本 README 后，**必须立即继续阅读并严格遵守** [`VERIFICATION.md`](./VERIFICATION.md)（验证分层、强制机械化测试、领域规则由人确认）。凡改动 `com.spturbo.*` 前，须先读完本文件与 `VERIFICATION.md` 并遵守其全部约定；**不得仅凭本 README 开工**。
 
 SPTurbo 是一个基于 Maven 标准目录结构的小型 Java 项目，主要源码位于 `src/main/java`，构建结果输出到 `target/`。
-它是一个 ImageJ 1.x 插件，菜单入口为 `Plugins > SPTurbo`。当前已实现 **Simulated Data** 与 **Denoise** 两个面板；
-Detection / Tracking / Analysis 仍为占位面板。
+它是一个 ImageJ 1.x 插件，菜单入口为 `Plugins > SPTurbo`。当前已实现 **Simulated Data**、**Denoise**、**Detection** 与 **Tracking** 四个面板；
+Analysis 仍为占位面板。
 
 ## 目录结构
 
@@ -21,7 +21,9 @@ spt/
     │   │   ├── gui/
     │   │   │   ├── SPTFrame.java         # 五面板主窗口
     │   │   │   ├── SimulatedDataPanel.java
-    │   │   │   └── DenoisePanel.java     # Rolling ball + Gaussian blur
+    │   │   │   ├── DenoisePanel.java     # Rolling ball + Gaussian blur
+    │   │   │   ├── DetectionPanel.java   # LoG/DoG + Gaussian fit
+    │   │   │   └── TrackingPanel.java    # NN/Hungarian + gap closing
     │   │   └── model/
     │   │       ├── MotionModel.java
     │   │       ├── ParticleConfig.java
@@ -29,12 +31,29 @@ spt/
     │   │       ├── TrajectoryGenerator.java + 各运动模型子类
     │   │       ├── ImageGenerator.java
     │   │       ├── TrajectoryExporter.java
-    │   │       └── DenoiseProcessor.java # 可测试的纯处理核心
+    │   │       ├── DenoiseProcessor.java # 可测试的纯处理核心
+    │   │       ├── SpotDetector.java     # LoG/DoG + Gaussian fit 核心
+    │   │       ├── TrackingSpot.java / Track.java
+    │   │       ├── TrackingProcessor.java # NN/Hungarian + gap closing
+    │   │       ├── TrackingCsv.java
+    │   │       └── TrackingMetrics.java
     │   └── resources/plugins.config      # IJ1 菜单注册
     └── test/java/com/spturbo/model/
         ├── DenoiseProcessorTest.java
-        └── TrajectoryGeneratorTest.java
+        ├── TrajectoryGeneratorTest.java
+        ├── SpotDetectorTest.java
+        ├── TrackingProcessorTest.java
+        ├── TrackingCsvTest.java
+        └── TrackingMetricsTest.java
 ```
+
+Detection 运行后会在当前目录生成 `detected_spots.csv`，并在图像副本上用黄色圆圈标出检测点。
+Tracking 读取 `detected_spots.csv`，输出 `tracked_trajectories.csv` 与 `tracking_metrics.csv`；若同目录存在
+`simulated_trajectory.csv`，指标会自动包含基于真值的 RMSE / completeness / purity。
+
+> **Tracking V1 范围**：当前只实现 NN / Hungarian/LAP + max displacement + gap closing + min track length。
+> Kalman Filter 与 HMM **尚未加入**，明确保留为后续增强层；加入时必须同步更新 `VERIFICATION.md`、
+> 补充对应合成数据测试，并与 V1 baseline 做 RMSE / identity switch 对比。
 
 ## 快速开始
 
@@ -85,7 +104,7 @@ mvn test
 mvn clean package
 ```
 
-- 非平凡计算（轨迹生成、去噪）必须有合成数据单测
+- 非平凡计算（轨迹生成、去噪、检测、追踪）必须有合成数据单测
 - 静态检查 / lint 必须 0 error
 - `mvn test` 必须通过后才能提交 / 部署
 - 关键算法用闭式解或独立复现对拍
@@ -94,6 +113,8 @@ mvn clean package
 
 - PSF sigma / SNR / 定位误差模型是否符合你的实验设定
 - Denoise 是否保持了粒子中心和亮度，没有把噪声“洗”成假粒子
+- Detection 的中心 / sigma 是否与模拟真值一致，NMS 半径是否合适
+- Tracking 的 max displacement / max gap 是否符合真实运动速度；identity switch 是否可接受
 - 真实 SPT 图像栈上，去噪后的轨迹连续性是否可信
 
 ## 构建与部署（标准方法）

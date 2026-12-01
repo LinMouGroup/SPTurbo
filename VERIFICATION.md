@@ -10,9 +10,9 @@
 
 | 层 | 内容 | 验证者 | 是否需要真实数据 |
 |---|---|---|---|
-| 第 1 层 | 纯逻辑 / 数据管道：轨迹生成、去噪处理、CSV 导出、图像栈生成、UI 布线 | **AI 自验**（合成数据单测） | 否 |
-| 第 2 层 | 有标准答案的数学子程序：定向漂移闭式解、静止原点、Gaussian 平滑、背景扣除、数组结构不变式 | **AI 自验**（闭式解 / 独立复现 / 合成数据断言） | 否 |
-| 第 3 层 | 算法是否符合**物理 / 领域真相**与**用户意图**（PSF、SNR、定位误差、去噪是否保中心） | **必须由人确认 oracle**，必要时真实数据验收 | 是（最终验收） |
+| 第 1 层 | 纯逻辑 / 数据管道：轨迹生成、去噪处理、粒子检测、帧间关联、CSV 导出、图像栈生成、UI 布线 | **AI 自验**（合成数据单测） | 否 |
+| 第 2 层 | 有标准答案的数学子程序：定向漂移闭式解、静止原点、Gaussian 平滑、背景扣除、LoG/DoG 检测、高斯拟合、Hungarian/NN 关联、数组结构不变式 | **AI 自验**（闭式解 / 独立复现 / 合成数据断言） | 否 |
+| 第 3 层 | 算法是否符合**物理 / 领域真相**与**用户意图**（PSF、SNR、定位误差、去噪是否保中心、检测是否漏检/误检、NMS 半径、max displacement / gap 是否符合运动速度） | **必须由人确认 oracle**，必要时真实数据验收 | 是（最终验收） |
 
 > 关键认知：AI 写错代码分两类——**实现错误**（可自动化抓）与**意图 / 算法错误**（例如把“去噪”理解成“把图变好看”而破坏了粒子中心）。
 > 编译、运行、甚至单测都发现不了第 2 类，因为它完美执行了一个错误的设计。本规范通过把领域规则写成断言来尽量把第 2 类也自动化。
@@ -31,7 +31,15 @@
    - 去噪后图像的宽、高、帧数必须与输入一致；
    - Gaussian blur 必须降低孤立亮点峰值并向邻域扩散能量；
    - Rolling ball 必须降低常量背景；
-   - 非法参数（无方法、非正半径 / sigma、null 输入）必须抛出 `IllegalArgumentException`。
+   - `SpotDetector.detect()` 对单个亚像素高斯点必须返回 1 个检测，中心误差 < 0.5 px、sigma 误差 < 0.5 px；
+   - LoG 与 DoG 都必须能检出同一合成点；均匀背景图必须返回 0 个检测；
+   - NMS 必须合并同一 PSF 的邻近候选，但保留间距大于 `nmsRadius` 的两个真实粒子；
+   - Detection 帧号从 1 开始，输入图像不得被修改；
+   - Tracking 必须把同一粒子在相邻帧连成一条轨迹；Hungarian/LAP 在简单冲突场景中必须优于贪心 NN；
+   - max displacement 必须阻止超距离连接；max gap 只允许跨越指定数量的缺失帧（`maxGap=1` 跨 1 个缺失帧）；
+   - 低于 min track length 的短轨迹必须被过滤，输出 track id 必须从 1 连续编号；
+   - 若存在 `simulated_trajectory.csv`，指标评估必须能匹配真值粒子并输出 RMSE / completeness / purity；
+   - 非法参数（无方法、非正半径 / sigma、null 输入、非法 sigma 范围、非正 max displacement、负 max gap）必须抛出 `IllegalArgumentException`。
 3. **静态检查 / lint 必须 0 error**（`read_lints` 或 IDE 检查）后才能部署。
 4. **关键算法做独立复现对拍**：定向漂移用闭式解对拍（`TrajectoryGeneratorTest`）；新增复杂算法须同样处理。
 5. **`mvn test` 必须通过**后才能提交 / 部署。
@@ -51,7 +59,14 @@
   - Denoise 必须在输入图像的副本上处理，**禁止原地修改**；
   - Denoise 必须逐帧处理整个 stack，禁止只处理第一帧；
   - Denoise 输入必须由面板内的 `Select File...` 按钮显式选择，**不得依赖 ImageJ 当前活动图像，也不得在插件启动时要求打开图片**；
-  - rolling ball 默认按荧光暗背景处理（`lightBackground=false`），亮背景需显式勾选。
+  - rolling ball 默认按荧光暗背景处理（`lightBackground=false`），亮背景需显式勾选；
+  - Detection 输入必须由面板内的 `Select File...` 按钮显式选择，同 Denoise 一样不得依赖活动图像；
+  - 高斯拟合使用 2D 对称模型，坐标单位为像素、frame 从 1 开始；NMS 半径是去重的工具参数，不是定位精度；
+  - 定量拟合应在原始图或轻度背景扣除图上进行，不得在强去噪图上拟合；
+  - Tracking 输入必须由面板内的 `Select CSV...` 按钮显式选择 `detected_spots.csv`，不得依赖 ImageJ 当前活动图像；
+  - Tracking V1 只允许 Hungarian/LAP 与 NN 两种 linker，Kalman / HMM 属于后续增强，不得在未验证前静默启用；
+  - `maxGap` 表示允许跨越的缺失帧数，不是帧号差；`maxGap=1` 表示可跨过 1 个没有检测的帧；
+  - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`。
 - 任何改动若与上述规则冲突，视为破坏验证约定，必须先在本文档与对应测试上达成一致。
 
 ---
@@ -63,7 +78,9 @@
 - Denoise 前后粒子中心是否发生系统性偏移；
 - 弱粒子是否被抹掉、噪声点是否被误增强为粒子；
 - 粒子数 / 亮度是否保持可定量；
-- Tracking 结果的轨迹连续性是否符合预期。
+- Detection 是否有系统性漏检 / 误检，NMS 半径是否把相邻真实粒子合并；
+- Tracking 结果的轨迹连续性是否符合预期；
+- max displacement / max gap 是否与真实运动速度匹配，是否出现系统性身份互换或轨迹碎片化。
 
 这一步无法被测试替代，但已被前几条大幅缩小范围：机械化错误由测试拦截，人只需确认领域规则与抽看结果。
 
@@ -75,6 +92,12 @@
   （Gaussian 峰值平滑与能量扩散、Rolling ball 背景降低、副本 / 尺寸 / 帧数不变式、非法参数拒绝）。
 - `src/test/java/com/spturbo/model/TrajectoryGeneratorTest.java`：轨迹生成核心自验证
   （静止闭式解、定向漂移闭式解、全部模型 `double[2][frames]` 与有限值不变式）。
+- `src/test/java/com/spturbo/model/SpotDetectorTest.java`：检测核心自验证
+  （LoG / DoG 亚像素中心与 sigma、NMS 分离、均匀背景零检测、帧号从 1 开始、参数校验）。
+- `src/test/java/com/spturbo/model/TrackingProcessorTest.java`：帧间关联自验证
+  （Hungarian 优于贪心 NN、两粒子连续关联、gap closing、max displacement、min track length、参数校验）。
+- `src/test/java/com/spturbo/model/TrackingCsvTest.java`：CSV IO 自验证（检测点读取、轨迹写出、指标写出）。
+- `src/test/java/com/spturbo/model/TrackingMetricsTest.java`：真值指标自验证（matched tracks、RMSE、completeness、purity）。
 - 运行方式：`mvn test`（JUnit 4 + surefire）。
 
 ---
@@ -97,10 +120,10 @@
 
 | 代码类型 | 单测强度 | 落地方式 |
 |---|---|---|
-| 数值 / 模型核心（`com.spturbo.model` 的轨迹生成、去噪） | **强制，强强度** | 合成数据断言闭式 / 解析答案；关键算法独立复现对拍 |
-| IO（`TrajectoryExporter`、`ImageGenerator` + `FileSaver`） | **强制** | 往返测试（写 → 读 → 断言一致）、边界 / 帧数用例 |
+| 数值 / 模型核心（`com.spturbo.model` 的轨迹生成、去噪、检测、追踪） | **强制，强强度** | 合成数据断言闭式 / 解析答案；关键算法独立复现对拍 |
+| IO（`TrajectoryExporter`、`ImageGenerator` + `FileSaver`、`TrackingCsv`） | **强制** | 往返测试（写 → 读 → 断言一致）、边界 / 帧数用例 |
 | 含非平凡计算的任何新方法 | **强制** | 抽成纯函数 + 合成数据单测 |
-| 渲染 / UI（`SPTFrame`、`SimulatedDataPanel`、`DenoisePanel`） | **豁免单测** | 靠人眼验收；但计算不得与渲染耦合——凡涉及计算的部分须抽成可测纯函数 |
+| 渲染 / UI（`SPTFrame`、`SimulatedDataPanel`、`DenoisePanel`、`DetectionPanel`、`TrackingPanel`） | **豁免单测** | 靠人眼验收；但计算不得与渲染耦合——凡涉及计算的部分须抽成可测纯函数 |
 | 纯格式化 / 样板（getter、日志包装） | **豁免** | 不强制 |
 
 > 强度成比例：小 helper 一个 5 行测试很便宜；强行给按钮回调、纯格式代码写测试是浪费。
@@ -128,3 +151,29 @@
 
 本规范为**向前约束**：适用于今后所有新改动，不强制回溯为现有全部类补测试。
 但凡旧代码被**改动**或**出现 bug**，须顺带补上对应的合成数据测试（尤其是 `com.spturbo.model` 这类领域真相高风险区）。
+
+---
+
+## 10. 后续增强层：Kalman / HMM
+
+Tracking V1 的范围已固化为：**NN / Hungarian/LAP + max displacement + gap closing + min track length**。
+Kalman Filter 与 HMM **不属于 V1**，保留为后续增强层；不得在未完成本节要求前静默启用。
+
+**加入 Kalman 前必须：**
+
+- 明确运动预测模型、过程噪声 \(Q\)、观测噪声 \(R\) 和 gate 策略；
+- 为 Directed / Confined 等有明确运动规律的模型补充合成数据测试；
+- 与 V1 baseline 做 RMSE、identity switch、轨迹碎片数对比；
+- 保持 Hungarian/LAP 作为分配内核，不把 Kalman 写成不受约束的独立 tracker。
+
+**加入 HMM / Viterbi 前必须：**
+
+- 明确状态集合（如 on/off、free/bound、diffusive/directed）、转移矩阵和发射概率；
+- blinking 率、状态切换率等领域参数必须由人确认，不得由 AI 凭空设定；
+- 与模拟真值状态做一致性测试；
+- 保留 V1 baseline 作为对照，避免状态模型错误时无法定位回归来源。
+
+**架构约束：**
+
+- Kalman / HMM 应作为 `TrackingProcessor` 之上的可选增强层，V1 linker 与输出 CSV 格式保持稳定；
+- 任何增强层都必须先在 `VERIFICATION.md` 登记领域规则和测试要求，再进入实现。
