@@ -28,9 +28,7 @@ public class SPTFrame extends JFrame {
 
         JPanel panelSimulatedData = new SimulatedDataPanel();
 
-        JPanel panelDenoise = new JPanel(new GridLayout(1, 5));
-        TitledBorder titleDenoise = BorderFactory.createTitledBorder("Denoise");
-        panelDenoise.setBorder(titleDenoise);
+        JPanel panelDenoise = new DenoisePanel();
 
         JPanel panelDetection = new JPanel(new GridLayout(1, 5));
         TitledBorder titleDetection = BorderFactory.createTitledBorder("Detection");
