@@ -29,7 +29,7 @@ public class SPTurbo_ implements PlugIn {
     /**
      * ImageJ 插件入口。
      *
-     * <p>创建并显示 SPTurbo 主窗口，初始 1200×500，支持水平滚动，居中显示。</p>
+     * <p>创建并显示 SPTurbo Tabbed 工作台，初始 1200×700，居中显示。</p>
      *
      * @param arg ImageJ 传入的可选参数（未使用）
      */
@@ -37,8 +37,8 @@ public class SPTurbo_ implements PlugIn {
     public void run(String arg) {
         JFrame frame = new SPTFrame();
         frame.setTitle("SPTurbo");
-        frame.setSize(1500, 500);
-        frame.setMinimumSize(new java.awt.Dimension(800, 400));
+        frame.setSize(1200, 700);
+        frame.setMinimumSize(new java.awt.Dimension(900, 600));
         frame.setLocationRelativeTo(null);
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         frame.setVisible(true);

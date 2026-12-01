@@ -30,7 +30,12 @@ public final class TrackingCsv {
         List<TrackingSpot> spots = new ArrayList<>();
         try (BufferedReader reader = Files.newBufferedReader(
                 path, StandardCharsets.UTF_8)) {
-            String line = reader.readLine();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.trim().isEmpty() && !line.startsWith("#")) {
+                    break;
+                }
+            }
             if (line == null) {
                 return spots;
             }
@@ -60,10 +65,29 @@ public final class TrackingCsv {
         return spots;
     }
 
-    public static void writeTracks(Path path, List<Track> tracks)
-            throws IOException {
+    public static void writeSpots(Path path,
+                                  List<SpotDetector.Spot> spots,
+                                  List<String> comments) throws IOException {
         try (PrintWriter pw = new PrintWriter(
                 Files.newBufferedWriter(path, StandardCharsets.UTF_8))) {
+            writeComments(pw, comments);
+            pw.println(SpotDetector.Spot.csvHeader());
+            for (SpotDetector.Spot spot : spots) {
+                pw.println(spot.toCsv());
+            }
+        }
+    }
+
+    public static void writeTracks(Path path, List<Track> tracks)
+            throws IOException {
+        writeTracks(path, tracks, null);
+    }
+
+    public static void writeTracks(Path path, List<Track> tracks,
+                                   List<String> comments) throws IOException {
+        try (PrintWriter pw = new PrintWriter(
+                Files.newBufferedWriter(path, StandardCharsets.UTF_8))) {
+            writeComments(pw, comments);
             pw.println(Track.csvHeader());
             for (Track track : tracks) {
                 pw.print(track.toCsv());
@@ -73,8 +97,14 @@ public final class TrackingCsv {
 
     public static void writeMetrics(Path path, TrackingMetrics metrics)
             throws IOException {
+        writeMetrics(path, metrics, null);
+    }
+
+    public static void writeMetrics(Path path, TrackingMetrics metrics,
+                                    List<String> comments) throws IOException {
         try (PrintWriter pw = new PrintWriter(
                 Files.newBufferedWriter(path, StandardCharsets.UTF_8))) {
+            writeComments(pw, comments);
             pw.println("ground_truth_available,total_spots,accepted_tracks,"
                     + "filtered_tracks,mean_track_length,gt_particles,"
                     + "matched_tracks,unmatched_tracks,mean_rmse_px,"
@@ -87,6 +117,17 @@ public final class TrackingCsv {
                     metrics.gtParticles, metrics.matchedTracks,
                     metrics.unmatchedTracks, metrics.meanRmsePx,
                     metrics.completeness, metrics.purity));
+        }
+    }
+
+    private static void writeComments(PrintWriter pw, List<String> comments) {
+        if (comments == null) {
+            return;
+        }
+        for (String comment : comments) {
+            if (comment != null && !comment.trim().isEmpty()) {
+                pw.println("# " + comment);
+            }
         }
     }
 

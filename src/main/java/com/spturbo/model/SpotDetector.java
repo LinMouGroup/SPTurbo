@@ -58,7 +58,7 @@ public final class SpotDetector {
         public final double response;
         public final String method;
 
-        Spot(int frame, double x, double y, double sigma, double amplitude,
+        public Spot(int frame, double x, double y, double sigma, double amplitude,
              double background, double snr, double chi2, double response,
              String method) {
             this.frame = frame;

@@ -1,17 +1,16 @@
 package com.spturbo.gui;
 
-import com.spturbo.model.TrackingCsv;
-import com.spturbo.model.TrackingMetrics;
-import com.spturbo.model.TrackingProcessor;
+import com.spturbo.api.SptLogger;
+import com.spturbo.api.TrackingConfig;
+import com.spturbo.api.TrackingResult;
+import com.spturbo.api.WorkingSet;
 import com.spturbo.model.TrackingProcessor.LinkerMethod;
-import com.spturbo.model.TrackingProcessor.Result;
-import com.spturbo.model.TrackingSpot;
+import com.spturbo.service.TrackingService;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.nio.file.Path;
-import java.util.List;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -20,7 +19,6 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -29,23 +27,33 @@ import javax.swing.border.EmptyBorder;
 /**
  * Tracking V1 面板。
  *
- * <p>读取 Detection 输出的 {@code detected_spots.csv}，使用 NN 或
- * Hungarian/LAP 做帧间关联，支持 max displacement 与 gap closing。
- * 输出 {@code tracked_trajectories.csv} 和 {@code tracking_metrics.csv}。</p>
- *
  * @author SPTurbo 开发组
  * @since 1.5.0
  */
 public class TrackingPanel extends JPanel {
 
+    private final WorkingSet workingSet;
+    private final SptLogger logger;
+
     private Path inputCsv;
     private JLabel sourceLabel;
+    private JComboBox<String> presetCombo;
     private JComboBox<String> linkerCombo;
     private JTextField maxDisplacementField;
     private JTextField maxGapField;
     private JTextField minTrackLengthField;
 
     public TrackingPanel() {
+        this(new WorkingSet(), SptLogger.NO_OP);
+    }
+
+    public TrackingPanel(WorkingSet workingSet, SptLogger logger) {
+        this.workingSet = workingSet == null ? new WorkingSet() : workingSet;
+        this.logger = logger == null ? SptLogger.NO_OP : logger;
+        buildUi();
+    }
+
+    private void buildUi() {
         setLayout(new BorderLayout());
         setBorder(BorderFactory.createTitledBorder("Tracking"));
 
@@ -55,13 +63,15 @@ public class TrackingPanel extends JPanel {
 
         mainPanel.add(buildSourcePanel());
         mainPanel.add(Box.createVerticalStrut(6));
+        mainPanel.add(buildPresetPanel());
+        mainPanel.add(Box.createVerticalStrut(6));
         mainPanel.add(buildLinkerPanel());
         mainPanel.add(Box.createVerticalStrut(6));
         mainPanel.add(buildFilterPanel());
         mainPanel.add(Box.createVerticalStrut(6));
 
         JButton trackButton = new JButton("TRACK");
-        trackButton.addActionListener(e -> applyTracking());
+        trackButton.addActionListener(e -> applyTracking(trackButton));
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(trackButton);
         mainPanel.add(buttonPanel);
@@ -76,12 +86,26 @@ public class TrackingPanel extends JPanel {
         sourceLabel = new JLabel("No file selected");
         JButton selectButton = new JButton("Select CSV...");
         selectButton.addActionListener(e -> selectCsv());
+        JButton useDetectedButton = new JButton("Use Detection Output");
+        useDetectedButton.addActionListener(e -> useDetectionOutput());
 
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         buttonPanel.add(selectButton);
+        buttonPanel.add(Box.createHorizontalStrut(4));
+        buttonPanel.add(useDetectedButton);
 
         panel.add(sourceLabel, BorderLayout.NORTH);
         panel.add(buttonPanel, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private JPanel buildPresetPanel() {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        panel.setBorder(BorderFactory.createTitledBorder("Preset"));
+        presetCombo = new JComboBox<>(new String[]{
+                "Normal", "Slow Diffusion", "Blinking"});
+        presetCombo.addActionListener(e -> applyPreset());
+        panel.add(presetCombo);
         return panel;
     }
 
@@ -91,7 +115,6 @@ public class TrackingPanel extends JPanel {
 
         linkerCombo = new JComboBox<>(new String[]{
                 "Hungarian / LAP", "Nearest Neighbor"});
-
         panel.add(new JLabel("Linker"));
         panel.add(linkerCombo);
         return panel;
@@ -114,6 +137,26 @@ public class TrackingPanel extends JPanel {
         return panel;
     }
 
+    private void applyPreset() {
+        String preset = String.valueOf(presetCombo.getSelectedItem());
+        if ("Slow Diffusion".equals(preset)) {
+            linkerCombo.setSelectedIndex(0);
+            maxDisplacementField.setText("5");
+            maxGapField.setText("2");
+        } else if ("Blinking".equals(preset)) {
+            linkerCombo.setSelectedIndex(0);
+            maxDisplacementField.setText("12");
+            maxGapField.setText("5");
+            minTrackLengthField.setText("2");
+        } else {
+            linkerCombo.setSelectedIndex(0);
+            maxDisplacementField.setText("10");
+            maxGapField.setText("3");
+            minTrackLengthField.setText("3");
+        }
+        logger.log("Tracking preset: " + preset);
+    }
+
     private void selectCsv() {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Select detected_spots.csv");
@@ -122,58 +165,58 @@ public class TrackingPanel extends JPanel {
         if (result != JFileChooser.APPROVE_OPTION) {
             return;
         }
-        inputCsv = chooser.getSelectedFile().toPath().toAbsolutePath();
-        sourceLabel.setText(inputCsv.getFileName().toString());
+        setInput(chooser.getSelectedFile().toPath().toAbsolutePath());
     }
 
-    private void applyTracking() {
+    private void useDetectionOutput() {
+        Path path = workingSet.detectedSpots();
+        if (path == null) {
+            logger.log("No detection output in Working Set.");
+            return;
+        }
+        setInput(path);
+    }
+
+    private void setInput(Path path) {
+        this.inputCsv = path;
+        sourceLabel.setText(path.getFileName().toString());
+        logger.log("Tracking input: " + path);
+    }
+
+    private void applyTracking(JButton button) {
         if (inputCsv == null) {
-            showError("Please select detected_spots.csv first.");
+            logger.log("Please select detected_spots.csv first.");
             return;
         }
 
+        final TrackingConfig config;
         try {
             LinkerMethod method = linkerCombo.getSelectedIndex() == 0
                     ? LinkerMethod.HUNGARIAN : LinkerMethod.NN;
-            double maxDisplacement = Double.parseDouble(
-                    maxDisplacementField.getText().trim());
-            int maxGap = Integer.parseInt(maxGapField.getText().trim());
-            int minTrackLength = Integer.parseInt(
-                    minTrackLengthField.getText().trim());
-
-            List<TrackingSpot> spots = TrackingCsv.readSpots(inputCsv);
-            Result result = TrackingProcessor.track(
-                    spots, method, maxDisplacement, maxGap, minTrackLength);
-
-            Path dir = inputCsv.getParent();
-            Path tracksPath = dir.resolve("tracked_trajectories.csv");
-            Path metricsPath = dir.resolve("tracking_metrics.csv");
-            Path truthPath = dir.resolve("simulated_trajectory.csv");
-
-            TrackingCsv.writeTracks(tracksPath, result.tracks);
-            TrackingMetrics metrics = TrackingMetrics.evaluate(result, truthPath);
-            TrackingCsv.writeMetrics(metricsPath, metrics);
-
-            JOptionPane.showMessageDialog(this,
-                    "Accepted tracks: " + result.tracks.size() + "\n"
-                            + "Filtered tracks: " + result.filteredTracks + "\n"
-                            + "Ground truth: "
-                            + (metrics.groundTruthAvailable ? "yes" : "no") + "\n"
-                            + "CSV → " + tracksPath + "\n"
-                            + "Metrics → " + metricsPath,
-                    "Done", JOptionPane.INFORMATION_MESSAGE);
+            config = TrackingConfig.builder()
+                    .method(method)
+                    .maxDisplacement(Double.parseDouble(
+                            maxDisplacementField.getText().trim()))
+                    .maxGap(Integer.parseInt(maxGapField.getText().trim()))
+                    .minTrackLength(Integer.parseInt(
+                            minTrackLengthField.getText().trim()))
+                    .build();
         } catch (NumberFormatException ex) {
-            showError("Invalid numeric parameter.");
+            logger.log("ERROR: Invalid numeric parameter.");
+            return;
         } catch (IllegalArgumentException ex) {
-            showError(ex.getMessage());
-        } catch (Exception ex) {
-            showError("Tracking failed: "
-                    + ex.getClass().getSimpleName() + ": " + ex.getMessage());
+            logger.log("ERROR: " + ex.getMessage());
+            return;
         }
+
+        TaskRunner.run(this, button, logger,
+                () -> TrackingService.run(inputCsv, config, logger),
+                result -> onFinished(result));
     }
 
-    private void showError(String message) {
-        JOptionPane.showMessageDialog(this, message, "Error",
-                JOptionPane.ERROR_MESSAGE);
+    private void onFinished(TrackingResult result) {
+        workingSet.setTracksCsv(result.tracksPath);
+        workingSet.setMetricsCsv(result.metricsPath);
+        logger.log(result.summary);
     }
 }

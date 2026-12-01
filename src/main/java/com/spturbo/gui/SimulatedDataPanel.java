@@ -1,5 +1,7 @@
 package com.spturbo.gui;
 
+import com.spturbo.api.SptLogger;
+import com.spturbo.api.WorkingSet;
 import com.spturbo.model.ImageGenerator;
 import com.spturbo.model.MotionModel;
 import com.spturbo.model.ParticleConfig;
@@ -13,6 +15,8 @@ import ij.io.FileSaver;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -50,13 +54,17 @@ public class SimulatedDataPanel extends JPanel {
     /** 共享随机数生成器 */
     private static final Random RAND = new Random();
 
+    private final WorkingSet workingSet;
+    private final SptLogger logger;
+    private JButton simulateButton;
+
     // ---- 公共参数控件 ----
-    private final JComboBox<String> resolutionCombo;
-    private final JTextField particleCountField;
-    private final JTextField framesField;
-    private final JTextField pixelSizeField;
-    private final JTextField snrField;
-    private final JTextField locErrorField;
+    private JComboBox<String> resolutionCombo;
+    private JTextField particleCountField;
+    private JTextField framesField;
+    private JTextField pixelSizeField;
+    private JTextField snrField;
+    private JTextField locErrorField;
 
     // ---- 运动模型复选框 ----
     private final List<JCheckBox> modelCheckBoxes = new ArrayList<>();
@@ -64,6 +72,16 @@ public class SimulatedDataPanel extends JPanel {
     // ==================== 构造函数 ====================
 
     public SimulatedDataPanel() {
+        this(new WorkingSet(), SptLogger.NO_OP);
+    }
+
+    public SimulatedDataPanel(WorkingSet workingSet, SptLogger logger) {
+        this.workingSet = workingSet == null ? new WorkingSet() : workingSet;
+        this.logger = logger == null ? SptLogger.NO_OP : logger;
+        buildUi();
+    }
+
+    private void buildUi() {
         setLayout(new BorderLayout());
         TitledBorder title = BorderFactory.createTitledBorder("Simulated Data");
         setBorder(title);
@@ -123,8 +141,8 @@ public class SimulatedDataPanel extends JPanel {
 
         // ---- SIMULATE 按钮 ----
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        JButton simulateButton = new JButton("SIMULATE");
-        simulateButton.addActionListener(e -> generateSimulatedData());
+        simulateButton = new JButton("SIMULATE");
+        simulateButton.addActionListener(e -> applySimulation());
         buttonPanel.add(simulateButton);
         mainPanel.add(buttonPanel);
 
@@ -140,96 +158,92 @@ public class SimulatedDataPanel extends JPanel {
      * 4. 生成轨迹 → 随机初始位置 → 加定位误差
      * 5. 渲染 TIFF → 导出 CSV
      */
-    private void generateSimulatedData() {
-        try {
-            // 解析公共参数
-            SimulationConfig config = buildConfig();
-            if (config.frames <= 0) {
-                showError("Frames must be > 0");
-                return;
-            }
-            if (config.particleCount <= 0) {
-                showError("Particle count must be > 0");
-                return;
-            }
+    private void applySimulation() {
+        TaskRunner.run(this, simulateButton, logger,
+                this::generateSimulatedDataCore,
+                summary -> JOptionPane.showMessageDialog(this, summary,
+                        "Done", JOptionPane.INFORMATION_MESSAGE));
+    }
 
-            // 收集选中的运动模型
-            List<MotionModel> selectedModels = new ArrayList<>();
-            for (int i = 0; i < modelCheckBoxes.size(); i++) {
-                if (modelCheckBoxes.get(i).isSelected()) {
-                    selectedModels.add(MotionModel.values()[i]);
-                }
-            }
-            if (selectedModels.isEmpty()) {
-                showError("Please select at least one motion model.");
-                return;
-            }
-            config.selectedModels = selectedModels;
-
-            int nParticles = config.particleCount;
-            int nModels = selectedModels.size();
-
-            // 1) 随机分配：每个粒子均匀随机选一个模型，并为该模型随机生成参数
-            config.particles.clear();
-            for (int p = 0; p < nParticles; p++) {
-                MotionModel model = selectedModels.get(RAND.nextInt(nModels));
-                config.particles.add(ParticleConfig.randomFor(model, RAND));
-            }
-
-            // 2) 生成真实轨迹
-            List<double[][]> trueTrajs = new ArrayList<>(nParticles);
-            for (ParticleConfig pc : config.particles) {
-                TrajectoryGenerator gen = TrajectoryGenerator.create(
-                        pc, config.frames, config.dt);
-                trueTrajs.add(gen.generate());
-            }
-
-            // 3) 随机初始位置 + 定位误差 → 观测轨迹
-            double maxCoord = config.resolution * config.pixelSize;
-            List<double[][]> obsTrajs = new ArrayList<>(nParticles);
-
-            for (int p = 0; p < nParticles; p++) {
-                double[][] trueT = trueTrajs.get(p);
-                double[][] obsT  = new double[2][config.frames];
-
-                // 每个粒子在画面内随机分配初始位置 (nm)
-                double startX = RAND.nextDouble() * maxCoord;
-                double startY = RAND.nextDouble() * maxCoord;
-
-                for (int f = 0; f < config.frames; f++) {
-                    double tx = trueT[0][f] + startX;
-                    double ty = trueT[1][f] + startY;
-                    trueT[0][f] = tx;
-                    trueT[1][f] = ty;
-                    obsT[0][f] = tx + config.locError * RAND.nextGaussian();
-                    obsT[1][f] = ty + config.locError * RAND.nextGaussian();
-                }
-                obsTrajs.add(obsT);
-            }
-
-            // 4) 生成多粒子 TIFF
-            ImagePlus imp = ImageGenerator.generate(
-                    obsTrajs, config.particles, config);
-            String tiffPath = System.getProperty("user.dir")
-                    + "/simulated_data.tif";
-            new FileSaver(imp).saveAsTiff(tiffPath);
-
-            // 5) 导出 CSV（含模型分配和随机参数）
-            TrajectoryExporter.saveCsv(
-                    config.particles, trueTrajs, obsTrajs, config.pixelSize);
-
-            JOptionPane.showMessageDialog(this,
-                    "Simulated data saved:\n"
-                            + "  TIFF → " + tiffPath + "\n"
-                            + "  Trajectory → " + System.getProperty("user.dir")
-                            + "/simulated_trajectory.csv\n"
-                            + "Particles: " + nParticles
-                            + "  Models: " + nModels
-                            + "  Frames: " + config.frames,
-                    "Done", JOptionPane.INFORMATION_MESSAGE);
-        } catch (NumberFormatException ex) {
-            showError("Invalid parameter format. Please check input.");
+    private String generateSimulatedDataCore() throws Exception {
+        SimulationConfig config = buildConfig();
+        if (config.frames <= 0) {
+            throw new IllegalArgumentException("Frames must be > 0");
         }
+        if (config.particleCount <= 0) {
+            throw new IllegalArgumentException("Particle count must be > 0");
+        }
+
+        List<MotionModel> selectedModels = new ArrayList<>();
+        for (int i = 0; i < modelCheckBoxes.size(); i++) {
+            if (modelCheckBoxes.get(i).isSelected()) {
+                selectedModels.add(MotionModel.values()[i]);
+            }
+        }
+        if (selectedModels.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Please select at least one motion model.");
+        }
+        config.selectedModels = selectedModels;
+
+        int nParticles = config.particleCount;
+        int nModels = selectedModels.size();
+        logger.log("Simulation started: particles=" + nParticles
+                + " frames=" + config.frames + " models=" + nModels);
+
+        config.particles.clear();
+        for (int p = 0; p < nParticles; p++) {
+            MotionModel model = selectedModels.get(RAND.nextInt(nModels));
+            config.particles.add(ParticleConfig.randomFor(model, RAND));
+        }
+
+        List<double[][]> trueTrajs = new ArrayList<>(nParticles);
+        for (ParticleConfig pc : config.particles) {
+            TrajectoryGenerator gen = TrajectoryGenerator.create(
+                    pc, config.frames, config.dt);
+            trueTrajs.add(gen.generate());
+        }
+
+        double maxCoord = config.resolution * config.pixelSize;
+        List<double[][]> obsTrajs = new ArrayList<>(nParticles);
+        for (int p = 0; p < nParticles; p++) {
+            double[][] trueT = trueTrajs.get(p);
+            double[][] obsT = new double[2][config.frames];
+            double startX = RAND.nextDouble() * maxCoord;
+            double startY = RAND.nextDouble() * maxCoord;
+
+            for (int f = 0; f < config.frames; f++) {
+                double tx = trueT[0][f] + startX;
+                double ty = trueT[1][f] + startY;
+                trueT[0][f] = tx;
+                trueT[1][f] = ty;
+                obsT[0][f] = tx + config.locError * RAND.nextGaussian();
+                obsT[1][f] = ty + config.locError * RAND.nextGaussian();
+            }
+            obsTrajs.add(obsT);
+        }
+
+        ImagePlus imp = ImageGenerator.generate(
+                obsTrajs, config.particles, config);
+        Path dir = Paths.get(System.getProperty("user.dir"));
+        Path tiffPath = dir.resolve("simulated_data.tif");
+        new FileSaver(imp).saveAsTiff(tiffPath.toString());
+
+        TrajectoryExporter.saveCsv(
+                config.particles, trueTrajs, obsTrajs, config.pixelSize);
+        Path csvPath = dir.resolve("simulated_trajectory.csv");
+
+        workingSet.setSimulatedTiff(tiffPath);
+        workingSet.setSimulatedTrajectory(csvPath);
+
+        String summary = "Simulated data saved:\n"
+                + "  TIFF → " + tiffPath + "\n"
+                + "  Trajectory → " + csvPath + "\n"
+                + "Particles: " + nParticles
+                + "  Models: " + nModels
+                + "  Frames: " + config.frames;
+        logger.log("Simulation output registered in Working Set.");
+        return summary;
     }
 
     /**
@@ -249,8 +263,4 @@ public class SimulatedDataPanel extends JPanel {
         return c;
     }
 
-    private void showError(String msg) {
-        JOptionPane.showMessageDialog(this, msg, "Error",
-                JOptionPane.ERROR_MESSAGE);
-    }
 }

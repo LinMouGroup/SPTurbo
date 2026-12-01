@@ -22,7 +22,7 @@
 ## 2. 强制的机械化要求（AI 必须做，不依赖人）
 
 1. **凡含非平凡计算的子程序（模型 / 数学 / IO 核心）必须有合成数据单测**，断言已知正确答案（闭式 / 解析 / 独立复现）。强度分级与豁免见 §7。
-2. **不变式断言清单**（现有测试见 `src/test/java/com/spturbo/model/`）：
+2. **不变式断言清单**（现有测试见 `src/test/java/com/spturbo/{model,api,service}/`）：
    - 轨迹数组必须是 `double[2][frames]`，且第一个点必须是原点 `(0, 0)`；
    - `STATIONARY` 真实轨迹必须恒为 `0`；定位误差由调用方叠加，生成器不得私自叠加；
    - `DIRECTED` 在 `directedD=0` 时位移必须严格等于 `v * dt * 1000 * frame`，`0°` 指向 x 正方向；
@@ -39,7 +39,10 @@
    - max displacement 必须阻止超距离连接；max gap 只允许跨越指定数量的缺失帧（`maxGap=1` 跨 1 个缺失帧）；
    - 低于 min track length 的短轨迹必须被过滤，输出 track id 必须从 1 连续编号；
    - 若存在 `simulated_trajectory.csv`，指标评估必须能匹配真值粒子并输出 RMSE / completeness / purity；
-   - 非法参数（无方法、非正半径 / sigma、null 输入、非法 sigma 范围、非正 max displacement、负 max gap）必须抛出 `IllegalArgumentException`。
+   - 非法参数（无方法、非正半径 / sigma、null 输入、非法 sigma 范围、非正 max displacement、负 max gap）必须抛出 `IllegalArgumentException`；
+   - `com.spturbo.api` 的 Config builder 必须在构建时拒绝非法参数，Service 不得重复散落校验；
+   - 带 `#` 参数头的 CSV 必须能被 `TrackingCsv.readSpots()` 正确跳过注释并读回数据；
+   - Service 写出的 CSV 必须包含模块名、算法参数和源文件等参数头。
 3. **静态检查 / lint 必须 0 error**（`read_lints` 或 IDE 检查）后才能部署。
 4. **关键算法做独立复现对拍**：定向漂移用闭式解对拍（`TrajectoryGeneratorTest`）；新增复杂算法须同样处理。
 5. **`mvn test` 必须通过**后才能提交 / 部署。
@@ -66,7 +69,10 @@
   - Tracking 输入必须由面板内的 `Select CSV...` 按钮显式选择 `detected_spots.csv`，不得依赖 ImageJ 当前活动图像；
   - Tracking V1 只允许 Hungarian/LAP 与 NN 两种 linker，Kalman / HMM 属于后续增强，不得在未验证前静默启用；
   - `maxGap` 表示允许跨越的缺失帧数，不是帧号差；`maxGap=1` 表示可跨过 1 个没有检测的帧；
-  - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`。
+  - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`；
+  - GUI 启动时不自动读取活动图像；`WorkingSet` 中的上一步结果必须由用户点击 `Use ... Output` 显式选用；
+  - 所有长任务必须通过 `TaskRunner`（SwingWorker）在后台执行，不得阻塞 EDT；
+  - GUI 只做参数收集与结果展示；算法调度、CSV 写出与日志必须由 `service` 层完成。
 - 任何改动若与上述规则冲突，视为破坏验证约定，必须先在本文档与对应测试上达成一致。
 
 ---
@@ -98,6 +104,8 @@
   （Hungarian 优于贪心 NN、两粒子连续关联、gap closing、max displacement、min track length、参数校验）。
 - `src/test/java/com/spturbo/model/TrackingCsvTest.java`：CSV IO 自验证（检测点读取、轨迹写出、指标写出）。
 - `src/test/java/com/spturbo/model/TrackingMetricsTest.java`：真值指标自验证（matched tracks、RMSE、completeness、purity）。
+- `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 状态自验证。
+- `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过与 TrackingService 集成自验证。
 - 运行方式：`mvn test`（JUnit 4 + surefire）。
 
 ---
@@ -121,9 +129,11 @@
 | 代码类型 | 单测强度 | 落地方式 |
 |---|---|---|
 | 数值 / 模型核心（`com.spturbo.model` 的轨迹生成、去噪、检测、追踪） | **强制，强强度** | 合成数据断言闭式 / 解析答案；关键算法独立复现对拍 |
+| Config / Result（`com.spturbo.api`） | **强制** | 默认值、非法参数、状态流转断言 |
+| Service 编排（`com.spturbo.service`） | **强制** | 输出文件存在、CSV 参数头、关键日志摘要断言 |
 | IO（`TrajectoryExporter`、`ImageGenerator` + `FileSaver`、`TrackingCsv`） | **强制** | 往返测试（写 → 读 → 断言一致）、边界 / 帧数用例 |
 | 含非平凡计算的任何新方法 | **强制** | 抽成纯函数 + 合成数据单测 |
-| 渲染 / UI（`SPTFrame`、`SimulatedDataPanel`、`DenoisePanel`、`DetectionPanel`、`TrackingPanel`） | **豁免单测** | 靠人眼验收；但计算不得与渲染耦合——凡涉及计算的部分须抽成可测纯函数 |
+| 渲染 / UI（`SPTFrame`、各 `*Panel`、`LogPanel`、`TaskRunner`、`RoiEnabler`） | **豁免单测** | 靠人眼验收；但计算不得与渲染耦合——凡涉及计算的部分须抽成可测纯函数 |
 | 纯格式化 / 样板（getter、日志包装） | **豁免** | 不强制 |
 
 > 强度成比例：小 helper 一个 5 行测试很便宜；强行给按钮回调、纯格式代码写测试是浪费。

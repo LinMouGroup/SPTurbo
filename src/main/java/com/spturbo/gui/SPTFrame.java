@@ -1,54 +1,84 @@
 package com.spturbo.gui;
 
+import com.spturbo.api.WorkingSet;
+
 import java.awt.BorderLayout;
-import java.awt.GridLayout;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
 
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.ScrollPaneConstants;
-import javax.swing.border.TitledBorder;
+import javax.swing.JTabbedPane;
+import javax.swing.border.EmptyBorder;
 
 /**
- * SPTurbo 主窗口。
- *
- * <p>将五个功能面板水平排列在一行中，并包裹在水平可滚动的面板中。</p>
+ * SPTurbo 主窗口：Tabbed 工作台 + 全局 Working Set + 日志面板。
  *
  * @author SPTurbo 开发组
  * @since 1.0.0
  */
 public class SPTFrame extends JFrame {
 
-    /**
-     * 构造 SPTurbo 主窗口并完成所有子面板的布局。
-     */
+    private final WorkingSet workingSet = new WorkingSet();
+    private final LogPanel logPanel = new LogPanel();
+    private final JLabel workingSetLabel = new JLabel();
+
     public SPTFrame() {
-        JPanel panelCanvas = new JPanel(new GridLayout(1, 5, 8, 0));
+        setLayout(new BorderLayout(6, 6));
+        ((JPanel) getContentPane()).setBorder(new EmptyBorder(6, 6, 6, 6));
 
-        JPanel panelSimulatedData = new SimulatedDataPanel();
+        add(buildWorkingSetPanel(), BorderLayout.NORTH);
 
-        JPanel panelDenoise = new DenoisePanel();
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Simulated Data",
+                new SimulatedDataPanel(workingSet, logPanel.logger()));
+        tabs.addTab("Denoise",
+                new DenoisePanel(workingSet, logPanel.logger()));
+        tabs.addTab("Detection",
+                new DetectionPanel(workingSet, logPanel.logger()));
+        tabs.addTab("Tracking",
+                new TrackingPanel(workingSet, logPanel.logger()));
+        tabs.addTab("Analysis", buildPlaceholder("Analysis", "后续版本"));
+        tabs.addChangeListener(e -> refreshWorkingSet());
+        add(tabs, BorderLayout.CENTER);
 
-        JPanel panelDetection = new DetectionPanel();
+        logPanel.setPreferredSize(new Dimension(0, 120));
+        logPanel.logger().log("SPTurbo workbench ready.");
+        add(logPanel, BorderLayout.SOUTH);
 
-        JPanel panelTracking = new TrackingPanel();
+        refreshWorkingSet();
+    }
 
-        JPanel panelAnalysis = new JPanel(new GridLayout(1, 5));
-        TitledBorder titleAnalysis = BorderFactory.createTitledBorder("Analysis");
-        panelAnalysis.setBorder(titleAnalysis);
+    private JPanel buildWorkingSetPanel() {
+        JPanel panel = new JPanel(new BorderLayout(4, 2));
+        panel.setBorder(BorderFactory.createTitledBorder("Working Set"));
+        workingSetLabel.setText(workingSet.describe());
 
-        panelCanvas.add(panelSimulatedData);
-        panelCanvas.add(panelDenoise);
-        panelCanvas.add(panelDetection);
-        panelCanvas.add(panelTracking);
-        panelCanvas.add(panelAnalysis);
+        JButton refreshButton = new JButton("Refresh");
+        refreshButton.addActionListener(e -> {
+            refreshWorkingSet();
+            logPanel.logger().log("Working Set refreshed.");
+        });
 
-        JScrollPane scrollPane = new JScrollPane(panelCanvas,
-                ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
-                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-        scrollPane.setBorder(null);
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        buttonPanel.add(refreshButton);
 
-        add(scrollPane, BorderLayout.CENTER);
+        panel.add(workingSetLabel, BorderLayout.CENTER);
+        panel.add(buttonPanel, BorderLayout.EAST);
+        return panel;
+    }
+
+    private JPanel buildPlaceholder(String name, String note) {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBorder(BorderFactory.createTitledBorder(name));
+        panel.add(new JLabel(note, JLabel.CENTER), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private void refreshWorkingSet() {
+        workingSetLabel.setText(workingSet.describe());
     }
 }

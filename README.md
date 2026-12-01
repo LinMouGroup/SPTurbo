@@ -18,12 +18,24 @@ spt/
     ├── main/
     │   ├── java/com/spturbo/
     │   │   ├── SPTurbo_.java             # IJ1 插件入口
+    │   │   ├── api/
+    │   │   │   ├── DenoiseConfig.java / DetectionConfig.java / TrackingConfig.java
+    │   │   │   ├── DenoiseResult.java / DetectionResult.java / TrackingResult.java
+    │   │   │   ├── WorkingSet.java       # 显式工作流状态
+    │   │   │   └── SptLogger.java        # Service → GUI 日志回调
+    │   │   ├── service/
+    │   │   │   ├── DenoiseService.java
+    │   │   │   ├── DetectionService.java
+    │   │   │   └── TrackingService.java
     │   │   ├── gui/
-    │   │   │   ├── SPTFrame.java         # 五面板主窗口
+    │   │   │   ├── SPTFrame.java         # Tabbed 工作台
+    │   │   │   ├── LogPanel.java         # 全局日志
+    │   │   │   ├── TaskRunner.java       # SwingWorker 后台执行
+    │   │   │   ├── RoiEnabler.java       # Detection 结果叠加
     │   │   │   ├── SimulatedDataPanel.java
-    │   │   │   ├── DenoisePanel.java     # Rolling ball + Gaussian blur
-    │   │   │   ├── DetectionPanel.java   # LoG/DoG + Gaussian fit
-    │   │   │   └── TrackingPanel.java    # NN/Hungarian + gap closing
+    │   │   │   ├── DenoisePanel.java
+    │   │   │   ├── DetectionPanel.java
+    │   │   │   └── TrackingPanel.java
     │   │   └── model/
     │   │       ├── MotionModel.java
     │   │       ├── ParticleConfig.java
@@ -31,20 +43,23 @@ spt/
     │   │       ├── TrajectoryGenerator.java + 各运动模型子类
     │   │       ├── ImageGenerator.java
     │   │       ├── TrajectoryExporter.java
-    │   │       ├── DenoiseProcessor.java # 可测试的纯处理核心
-    │   │       ├── SpotDetector.java     # LoG/DoG + Gaussian fit 核心
+    │   │       ├── DenoiseProcessor.java
+    │   │       ├── SpotDetector.java
     │   │       ├── TrackingSpot.java / Track.java
-    │   │       ├── TrackingProcessor.java # NN/Hungarian + gap closing
+    │   │       ├── TrackingProcessor.java
     │   │       ├── TrackingCsv.java
     │   │       └── TrackingMetrics.java
     │   └── resources/plugins.config      # IJ1 菜单注册
-    └── test/java/com/spturbo/model/
-        ├── DenoiseProcessorTest.java
-        ├── TrajectoryGeneratorTest.java
-        ├── SpotDetectorTest.java
-        ├── TrackingProcessorTest.java
-        ├── TrackingCsvTest.java
-        └── TrackingMetricsTest.java
+    └── test/java/com/spturbo/
+        ├── api/ConfigTest.java
+        ├── service/ServiceCsvTest.java
+        └── model/
+            ├── DenoiseProcessorTest.java
+            ├── TrajectoryGeneratorTest.java
+            ├── SpotDetectorTest.java
+            ├── TrackingProcessorTest.java
+            ├── TrackingCsvTest.java
+            └── TrackingMetricsTest.java
 ```
 
 Detection 运行后会在当前目录生成 `detected_spots.csv`，并在图像副本上用黄色圆圈标出检测点。
@@ -54,6 +69,24 @@ Tracking 读取 `detected_spots.csv`，输出 `tracked_trajectories.csv` 与 `tr
 > **Tracking V1 范围**：当前只实现 NN / Hungarian/LAP + max displacement + gap closing + min track length。
 > Kalman Filter 与 HMM **尚未加入**，明确保留为后续增强层；加入时必须同步更新 `VERIFICATION.md`、
 > 补充对应合成数据测试，并与 V1 baseline 做 RMSE / identity switch 对比。
+
+## GUI / API 架构
+
+- 主窗口是 `JTabbedPane` 工作台：Simulated Data / Denoise / Detection / Tracking / Analysis。
+- 所有长任务通过 `TaskRunner`（`SwingWorker`）在后台执行，日志统一进入底部 `LogPanel`。
+- 各模块通过 immutable `Config` 对象传参，通过 `Result` 对象返回，避免长参数列表。
+- GUI 只收集参数与展示结果；算法调度、CSV 写出和日志由 `com.spturbo.service` 完成。
+- `WorkingSet` 显式保存上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
+- 所有输出 CSV 带 `#` 参数头，记录模块、算法、参数和源文件，便于复现。
+
+## 后续规划（P2）
+
+- Kalman linker：在 Hungarian 分配前加入运动预测与 gate。
+- HMM / Viterbi smoother：处理 blinking 与状态切换。
+- 更完整的 ground-truth 评估：identity switch、轨迹纯度/完整性的细粒度分析。
+- Analysis 面板：基于已追踪轨迹做扩散系数、MSD、状态统计等分析。
+
+P2 项目尚未实现；实现前必须先更新 `VERIFICATION.md` 并补充对应合成数据测试。
 
 ## 快速开始
 
