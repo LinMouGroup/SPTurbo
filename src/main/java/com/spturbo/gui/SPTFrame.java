@@ -12,6 +12,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
+import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
 /**
@@ -22,9 +23,12 @@ import javax.swing.border.EmptyBorder;
  */
 public class SPTFrame extends JFrame {
 
+    private static final int WORKING_SET_REFRESH_MS = 2000;
+
     private final WorkingSet workingSet = new WorkingSet();
     private final LogPanel logPanel = new LogPanel();
     private final JLabel workingSetLabel = new JLabel();
+    private final Timer workingSetRefreshTimer;
 
     public SPTFrame() {
         setLayout(new BorderLayout(6, 6));
@@ -34,7 +38,7 @@ public class SPTFrame extends JFrame {
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Simulated Data",
-                new SimulatedDataPanel(workingSet, logPanel.logger()));
+                new SimulatedDataPanel(workingSet, logPanel.logger(), logPanel));
         tabs.addTab("Denoise",
                 new DenoisePanel(workingSet, logPanel.logger()));
         tabs.addTab("Detection",
@@ -50,6 +54,16 @@ public class SPTFrame extends JFrame {
         add(logPanel, BorderLayout.SOUTH);
 
         refreshWorkingSet();
+        workingSetRefreshTimer = new Timer(WORKING_SET_REFRESH_MS,
+                e -> refreshWorkingSet());
+        workingSetRefreshTimer.start();
+        logPanel.logger().log("Working Set auto-refresh enabled (every 2 s).");
+    }
+
+    @Override
+    public void dispose() {
+        workingSetRefreshTimer.stop();
+        super.dispose();
     }
 
     private JPanel buildWorkingSetPanel() {
@@ -79,6 +93,9 @@ public class SPTFrame extends JFrame {
     }
 
     private void refreshWorkingSet() {
-        workingSetLabel.setText(workingSet.describe());
+        String text = workingSet.describe();
+        if (!text.equals(workingSetLabel.getText())) {
+            workingSetLabel.setText(text);
+        }
     }
 }

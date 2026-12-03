@@ -3,6 +3,7 @@ package com.spturbo.service;
 import com.spturbo.api.SptLogger;
 import com.spturbo.api.TrackingConfig;
 import com.spturbo.api.TrackingResult;
+import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.Track;
 import com.spturbo.model.TrackingCsv;
 import com.spturbo.model.TrackingMetrics;
@@ -28,6 +29,13 @@ public final class TrackingService {
     public static TrackingResult run(Path detectionCsv,
                                      TrackingConfig config,
                                      SptLogger logger) throws Exception {
+        return run(detectionCsv, config, logger, null);
+    }
+
+    public static TrackingResult run(Path detectionCsv,
+                                     TrackingConfig config,
+                                     SptLogger logger,
+                                     String runId) throws Exception {
         if (detectionCsv == null) {
             throw new IllegalArgumentException("Detection CSV is null.");
         }
@@ -48,14 +56,21 @@ public final class TrackingService {
                 config.maxGap, config.minTrackLength);
 
         Path dir = detectionCsv.toAbsolutePath().getParent();
-        Path truthPath = dir.resolve("simulated_trajectory.csv");
+        boolean hasRunId = runId != null && !runId.trim().isEmpty();
+        Path truthPath = dir.resolve(hasRunId
+                ? SimulationOutputPaths.simulationCsvName(runId)
+                : "simulated_trajectory.csv");
         TrackingMetrics metrics = TrackingMetrics.evaluate(result, truthPath);
 
-        Path tracksPath = dir.resolve("tracked_trajectories.csv");
-        Path metricsPath = dir.resolve("tracking_metrics.csv");
+        Path tracksPath = dir.resolve(hasRunId
+                ? SimulationOutputPaths.tracksCsvName(runId)
+                : "tracked_trajectories.csv");
+        Path metricsPath = dir.resolve(hasRunId
+                ? SimulationOutputPaths.metricsCsvName(runId)
+                : "tracking_metrics.csv");
 
         List<String> comments = Arrays.asList(
-                "SPTurbo 1.6.0",
+                "SPTurbo " + TrackingCsv.VERSION,
                 "module=Tracking",
                 "source=" + detectionCsv.getFileName().toString(),
                 "linker=" + config.method,

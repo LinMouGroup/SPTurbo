@@ -65,12 +65,34 @@ public class ParticleConfig {
      * @return 参数已随机化的 ParticleConfig
      */
     public static ParticleConfig randomFor(MotionModel model, Random rand) {
+        return randomFor(model, rand, true, 1.0);
+    }
+
+    /**
+     * 根据运动模型生成粒子配置，可指定是否随机化布朗扩散系数。
+     *
+     * @param model      目标运动模型
+     * @param rand       随机数生成器
+     * @param randomizeD true 时按典型范围随机 D，false 时所有布朗型 D 使用 fixedD
+     * @param fixedD     固定扩散系数 (um^2/s)，仅 randomizeD=false 时生效
+     * @return 参数已生成的 ParticleConfig
+     */
+    public static ParticleConfig randomFor(MotionModel model, Random rand,
+            boolean randomizeD, double fixedD) {
+        if (model == null || rand == null) {
+            throw new IllegalArgumentException("Model and random generator are required.");
+        }
+        if (!randomizeD && !(fixedD > 0.0)) {
+            throw new IllegalArgumentException("Fixed D must be > 0.");
+        }
         ParticleConfig c = new ParticleConfig();
         c.model = model;
 
         switch (model) {
             case BROWNIAN:
-                c.brownianD = round(0.05 + rand.nextDouble() * 9.95, 2);
+                c.brownianD = randomizeD
+                        ? round(0.05 + rand.nextDouble() * 9.95, 2)
+                        : round(fixedD, 2);
                 break;
 
             case DIRECTED:
@@ -82,7 +104,9 @@ public class ParticleConfig {
             case CONFINED:
                 c.confinedHardBoundary = rand.nextBoolean();
                 c.confinedR = round(30 + rand.nextDouble() * 470, 1);
-                c.brownianD = round(0.1 + rand.nextDouble() * 4.9, 2);
+                c.brownianD = randomizeD
+                        ? round(0.1 + rand.nextDouble() * 4.9, 2)
+                        : round(fixedD, 2);
                 break;
 
             case CTRW:
@@ -101,7 +125,9 @@ public class ParticleConfig {
                 break;
 
             case BLINKING:
-                c.brownianD = round(0.05 + rand.nextDouble() * 9.95, 2);
+                c.brownianD = randomizeD
+                        ? round(0.05 + rand.nextDouble() * 9.95, 2)
+                        : round(fixedD, 2);
                 break;
         }
 
@@ -115,7 +141,7 @@ public class ParticleConfig {
     /**
      * 生成描述当前参数的英文字符串，用于 CSV 注释行。
      *
-     * @return 参数摘要，例如 "Brownian (Free Diffusion) [D=1.23 μm²/s]"
+     * @return 参数摘要，例如 "Brownian (Free Diffusion) [D=1.23 um^2/s]"
      */
     public String toParamString() {
         StringBuilder sb = new StringBuilder();
@@ -123,32 +149,32 @@ public class ParticleConfig {
 
         switch (model) {
             case BROWNIAN:
-                sb.append("D=").append(brownianD).append(" μm²/s");
+                sb.append("D=").append(brownianD).append(" um^2/s");
                 break;
             case DIRECTED:
-                sb.append("D=").append(directedD).append(" μm²/s")
-                  .append(", v=").append(directedV).append(" μm/s")
+                sb.append("D=").append(directedD).append(" um^2/s")
+                  .append(", v=").append(directedV).append(" um/s")
                   .append(", theta=").append(directedAngleDeg).append(" deg");
                 break;
             case CONFINED:
                 sb.append(confinedHardBoundary ? "Hard Boundary" : "Soft Potential")
                   .append(", R=").append(confinedR).append(" nm")
-                  .append(", D=").append(brownianD).append(" μm²/s");
+                  .append(", D=").append(brownianD).append(" um^2/s");
                 break;
             case CTRW:
                 sb.append("alpha=").append(ctrwAlpha)
-                  .append(", D=").append(ctrwD).append(" μm²/s");
+                  .append(", D=").append(ctrwD).append(" um^2/s");
                 break;
             case MULTISTATE:
-                sb.append("Dfree=").append(msDfree).append(" μm²/s")
-                  .append(", Ddir=").append(msDdir).append(" μm²/s")
-                  .append(", v=").append(msV).append(" μm/s");
+                sb.append("Dfree=").append(msDfree).append(" um^2/s")
+                  .append(", Ddir=").append(msDdir).append(" um^2/s")
+                  .append(", v=").append(msV).append(" um/s");
                 break;
             case STATIONARY:
                 sb.append("D=0");
                 break;
             case BLINKING:
-                sb.append("D=").append(brownianD).append(" μm²/s, 10% blink");
+                sb.append("D=").append(brownianD).append(" um^2/s, 10% blink");
                 break;
         }
 

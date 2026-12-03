@@ -58,6 +58,7 @@
 - 凡涉及“期望值”的断言，**必须由领域负责人（开发者）审阅确认**该期望是否符合物理 / SPT 意图。
 - 本仓库已确立、AI **不得违背**的领域规则（固化进代码与测试）：
   - 轨迹单位为 nm，起始于原点；定位误差是观测层叠加，不属于真实轨迹生成器；
+  - GUI 长度输入使用 µm（`Pixel Size (µm/pixel)`、`Localization Error (µm)`），在配置边界乘以 1000 转成内部 nm；内部算法与轨迹 CSV 仍使用 nm，CSV 头同时记录 µm 与 nm；CSV 参数注释只用 ASCII `um` / `um^2/s`，避免 `µ`/`μ` 乱码；
   - `STATIONARY` 的真实轨迹恒为 `0`；`DIRECTED` 的 `0°` 为 x 正方向，`D=0` 时无随机项；
   - Denoise 必须在输入图像的副本上处理，**禁止原地修改**；
   - Denoise 必须逐帧处理整个 stack，禁止只处理第一帧；
@@ -71,7 +72,7 @@
   - `maxGap` 表示允许跨越的缺失帧数，不是帧号差；`maxGap=1` 表示可跨过 1 个没有检测的帧；
   - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`；
   - GUI 启动时不自动读取活动图像；`WorkingSet` 中的上一步结果必须由用户点击 `Use ... Output` 显式选用；
-  - 所有长任务必须通过 `TaskRunner`（SwingWorker）在后台执行，不得阻塞 EDT；
+  - 所有长任务必须通过 `TaskRunner`（SwingWorker）在后台执行，不得阻塞 EDT；可耗时超过数秒的任务必须通过 `ProgressSink` 发布分阶段进度，并在 `LogPanel` 以滚动文字显示；图像栈渲染阶段必须**每帧**输出 `frame N of M` 形式的进度；
   - GUI 只做参数收集与结果展示；算法调度、CSV 写出与日志必须由 `service` 层完成。
 - 任何改动若与上述规则冲突，视为破坏验证约定，必须先在本文档与对应测试上达成一致。
 
@@ -97,15 +98,20 @@
 - `src/test/java/com/spturbo/model/DenoiseProcessorTest.java`：去噪核心合成数据自验证
   （Gaussian 峰值平滑与能量扩散、Rolling ball 背景降低、副本 / 尺寸 / 帧数不变式、非法参数拒绝）。
 - `src/test/java/com/spturbo/model/TrajectoryGeneratorTest.java`：轨迹生成核心自验证
-  （静止闭式解、定向漂移闭式解、全部模型 `double[2][frames]` 与有限值不变式）。
+  （静止闭式解、定向漂移闭式解、布朗增量闭式方差、FPS→dt 换算、固定 D 工厂、全部模型 `double[2][frames]` 与有限值不变式）。
+- `src/test/java/com/spturbo/model/TrajectoryExporterTest.java`：轨迹 CSV IO 自验证
+  （ASCII `um` / `um^2/s` 参数注释、µm/nm 参数与数据往返、写失败传播、非法像素尺寸与负定位误差拒绝）。
+- `src/test/java/com/spturbo/model/SimulationOutputPathsTest.java`：按日结果目录与 run 文件命名自验证
+  （Windows 注册表桌面解析、XDG 本地化桌面解析、环境变量展开、桌面相对路径存取、`SPTurbo_results_yyyyMMdd` 命名、旧目录与旧日期目录迁移、run ID、统一文件名、重名避让、非法参数拒绝）。
+- `src/test/java/com/spturbo/model/ImageGeneratorTest.java`：图像栈生成与逐帧进度回调自验证。
 - `src/test/java/com/spturbo/model/SpotDetectorTest.java`：检测核心自验证
   （LoG / DoG 亚像素中心与 sigma、NMS 分离、均匀背景零检测、帧号从 1 开始、参数校验）。
 - `src/test/java/com/spturbo/model/TrackingProcessorTest.java`：帧间关联自验证
   （Hungarian 优于贪心 NN、两粒子连续关联、gap closing、max displacement、min track length、参数校验）。
 - `src/test/java/com/spturbo/model/TrackingCsvTest.java`：CSV IO 自验证（检测点读取、轨迹写出、指标写出）。
 - `src/test/java/com/spturbo/model/TrackingMetricsTest.java`：真值指标自验证（matched tracks、RMSE、completeness、purity）。
-- `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 状态自验证。
-- `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过与 TrackingService 集成自验证。
+- `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 路径/run ID 状态自验证。
+- `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过、TrackingService 集成与扁平 run 文件名自验证。
 - 运行方式：`mvn test`（JUnit 4 + surefire）。
 
 ---

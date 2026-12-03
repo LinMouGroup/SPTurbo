@@ -3,6 +3,7 @@ package com.spturbo.service;
 import com.spturbo.api.DetectionConfig;
 import com.spturbo.api.DetectionResult;
 import com.spturbo.api.SptLogger;
+import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.SpotDetector;
 import com.spturbo.model.SpotDetector.Spot;
 import com.spturbo.model.TrackingCsv;
@@ -28,6 +29,14 @@ public final class DetectionService {
                                       DetectionConfig config,
                                       Path outputDir,
                                       SptLogger logger) throws Exception {
+        return run(input, config, outputDir, logger, null);
+    }
+
+    public static DetectionResult run(ImagePlus input,
+                                      DetectionConfig config,
+                                      Path outputDir,
+                                      SptLogger logger,
+                                      String runId) throws Exception {
         if (input == null) {
             throw new IllegalArgumentException("Input image is null.");
         }
@@ -54,9 +63,12 @@ public final class DetectionService {
                 config.snrThreshold,
                 config.nmsRadius);
 
-        Path csvPath = outputDir.resolve("detected_spots.csv");
+        String fileName = runId == null || runId.trim().isEmpty()
+                ? "detected_spots.csv"
+                : SimulationOutputPaths.spotsCsvName(runId);
+        Path csvPath = outputDir.resolve(fileName);
         List<String> comments = Arrays.asList(
-                "SPTurbo 1.6.0",
+                "SPTurbo " + TrackingCsv.VERSION,
                 "module=Detection",
                 "method=" + config.method.label(),
                 "sigma_min_px=" + config.sigmaMin,

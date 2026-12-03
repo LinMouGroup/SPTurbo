@@ -11,7 +11,6 @@ import com.spturbo.service.DetectionService;
 import ij.ImagePlus;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.nio.file.Path;
@@ -229,7 +228,8 @@ public class DetectionPanel extends JPanel {
                 : inputPath.getParent();
 
         TaskRunner.run(this, button, logger,
-                () -> DetectionService.run(inputImage, config, outputDir, logger),
+                () -> DetectionService.run(inputImage, config, outputDir, logger,
+                        workingSet.runId()),
                 result -> onFinished(result));
     }
 

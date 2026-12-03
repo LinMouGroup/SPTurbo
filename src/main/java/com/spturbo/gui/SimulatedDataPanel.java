@@ -1,11 +1,15 @@
 package com.spturbo.gui;
 
+import com.spturbo.api.ProgressHandle;
+import com.spturbo.api.ProgressSink;
 import com.spturbo.api.SptLogger;
 import com.spturbo.api.WorkingSet;
+import com.spturbo.model.FrameProgressSink;
 import com.spturbo.model.ImageGenerator;
 import com.spturbo.model.MotionModel;
 import com.spturbo.model.ParticleConfig;
 import com.spturbo.model.SimulationConfig;
+import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.TrajectoryExporter;
 import com.spturbo.model.TrajectoryGenerator;
 
@@ -14,12 +18,19 @@ import ij.io.FileSaver;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.prefs.Preferences;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -27,9 +38,12 @@ import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.TitledBorder;
@@ -54,8 +68,12 @@ public class SimulatedDataPanel extends JPanel {
     /** 共享随机数生成器 */
     private static final Random RAND = new Random();
 
+    /** 上次使用的模拟输出根目录 */
+    private static final String PREFS_OUTPUT_DIR = "simulated.outputDir";
+
     private final WorkingSet workingSet;
     private final SptLogger logger;
+    private final ProgressHandle progress;
     private JButton simulateButton;
 
     // ---- 公共参数控件 ----
@@ -65,6 +83,10 @@ public class SimulatedDataPanel extends JPanel {
     private JTextField pixelSizeField;
     private JTextField snrField;
     private JTextField locErrorField;
+    private JTextField fpsField;
+    private JTextField brownianDField;
+    private JCheckBox randomizeDCheckBox;
+    private JTextField outputDirField;
 
     // ---- 运动模型复选框 ----
     private final List<JCheckBox> modelCheckBoxes = new ArrayList<>();
@@ -72,81 +94,131 @@ public class SimulatedDataPanel extends JPanel {
     // ==================== 构造函数 ====================
 
     public SimulatedDataPanel() {
-        this(new WorkingSet(), SptLogger.NO_OP);
+        this(new WorkingSet(), SptLogger.NO_OP, null);
     }
 
     public SimulatedDataPanel(WorkingSet workingSet, SptLogger logger) {
+        this(workingSet, logger, null);
+    }
+
+    public SimulatedDataPanel(WorkingSet workingSet, SptLogger logger,
+                              ProgressHandle progress) {
         this.workingSet = workingSet == null ? new WorkingSet() : workingSet;
         this.logger = logger == null ? SptLogger.NO_OP : logger;
+        this.progress = progress;
         buildUi();
     }
 
     private void buildUi() {
-        setLayout(new BorderLayout());
+        setLayout(new BorderLayout(6, 6));
         TitledBorder title = BorderFactory.createTitledBorder("Simulated Data");
         setBorder(title);
 
-        JPanel mainPanel = new JPanel();
-        mainPanel.setLayout(new BoxLayout(mainPanel, BoxLayout.Y_AXIS));
-        mainPanel.setBorder(new EmptyBorder(4, 4, 4, 4));
+        JPanel formPanel = new JPanel();
+        formPanel.setLayout(new BoxLayout(formPanel, BoxLayout.Y_AXIS));
+        formPanel.setBorder(new EmptyBorder(4, 4, 4, 4));
 
-        // ---- 公共参数 ----
-        JPanel commonPanel = new JPanel(new GridLayout(0, 2, 4, 2));
+        // ---- 公共参数：标签紧贴输入框，不再按半宽拉伸 ----
+        JPanel commonPanel = new JPanel(new GridBagLayout());
         commonPanel.setBorder(BorderFactory.createTitledBorder("Simulation Parameters"));
+        commonPanel.setAlignmentX(CENTER_ALIGNMENT);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.insets = new Insets(2, 4, 2, 8);
+        gbc.anchor = GridBagConstraints.LINE_START;
 
-        // 第1行：分辨率
-        commonPanel.add(new JLabel("Resolution"));
         resolutionCombo = new JComboBox<>(new String[]{
                 "256x256", "512x512", "1024x1024", "2048x2048"});
-        commonPanel.add(resolutionCombo);
+        addFormRow(commonPanel, gbc, 0, "Resolution", resolutionCombo, false);
 
-        // 第2行：粒子个数（文本输入）
-        commonPanel.add(new JLabel("Particle Number"));
-        particleCountField = new JTextField("50");
-        commonPanel.add(particleCountField);
+        particleCountField = compactField("50");
+        addFormRow(commonPanel, gbc, 1, "Particle Number",
+                particleCountField, false);
 
-        // 后续行
-        commonPanel.add(new JLabel("Frames"));
-        framesField = new JTextField("100");
-        commonPanel.add(framesField);
+        framesField = compactField("50");
+        addFormRow(commonPanel, gbc, 2, "Frames", framesField, false);
 
-        commonPanel.add(new JLabel("Pixel Size (nm)"));
-        pixelSizeField = new JTextField("100");
-        commonPanel.add(pixelSizeField);
+        pixelSizeField = compactField("0.1");
+        addFormRow(commonPanel, gbc, 3, "Pixel Size (µm/pixel)",
+                pixelSizeField, false);
 
-        commonPanel.add(new JLabel("SNR"));
-        snrField = new JTextField("10");
-        commonPanel.add(snrField);
+        snrField = compactField("10");
+        addFormRow(commonPanel, gbc, 4, "SNR", snrField, false);
 
-        commonPanel.add(new JLabel("Localization Error (nm)"));
-        locErrorField = new JTextField("10");
-        commonPanel.add(locErrorField);
+        locErrorField = compactField("0.01");
+        addFormRow(commonPanel, gbc, 5, "Localization Error (µm)",
+                locErrorField, false);
 
-        mainPanel.add(commonPanel);
-        mainPanel.add(Box.createVerticalStrut(6));
+        fpsField = compactField("100");
+        addFormRow(commonPanel, gbc, 6, "Frame Rate (fps)", fpsField, false);
+
+        brownianDField = compactField("1.0");
+        brownianDField.setEnabled(false);
+        addFormRow(commonPanel, gbc, 7, "Brownian D (μm²/s)",
+                brownianDField, false);
+
+        randomizeDCheckBox = new JCheckBox("", true);
+        randomizeDCheckBox.addActionListener(e ->
+                brownianDField.setEnabled(!randomizeDCheckBox.isSelected()));
+        addFormRow(commonPanel, gbc, 8, "Randomize D",
+                randomizeDCheckBox, false);
+
+        JPanel outputPanel = new JPanel(new BorderLayout(4, 0));
+        outputDirField = new JTextField(loadOutputDirectory().toString(), 24);
+        JButton browseButton = new JButton("Browse...");
+        browseButton.addActionListener(e -> chooseOutputDirectory());
+        outputPanel.add(outputDirField, BorderLayout.CENTER);
+        outputPanel.add(browseButton, BorderLayout.EAST);
+        addFormRow(commonPanel, gbc, 9, "Output Directory", outputPanel, true);
+
+        formPanel.add(commonPanel);
+        formPanel.add(Box.createVerticalStrut(6));
 
         // ---- 运动模型多选区 ----
-        JPanel modelPanel = new JPanel(new GridLayout(0, 1, 4, 2));
+        JPanel modelPanel = new JPanel(new GridLayout(0, 4, 4, 2));
         modelPanel.setBorder(BorderFactory.createTitledBorder(
                 "Motion Combination"));
-
+        modelPanel.setAlignmentX(CENTER_ALIGNMENT);
         for (MotionModel model : MotionModel.values()) {
-            JCheckBox cb = new JCheckBox(model.label, true);
+            JCheckBox cb = new JCheckBox(model.label,
+                    model == MotionModel.BROWNIAN);
             modelCheckBoxes.add(cb);
             modelPanel.add(cb);
         }
+        formPanel.add(modelPanel);
 
-        mainPanel.add(modelPanel);
-        mainPanel.add(Box.createVerticalStrut(6));
+        JScrollPane scrollPane = new JScrollPane(formPanel);
+        scrollPane.setBorder(null);
+        scrollPane.setHorizontalScrollBarPolicy(
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollPane.setVerticalScrollBarPolicy(
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        add(scrollPane, BorderLayout.CENTER);
 
-        // ---- SIMULATE 按钮 ----
+        // ---- SIMULATE 按钮固定在底部，不会被 Log 面板遮挡 ----
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         simulateButton = new JButton("SIMULATE");
         simulateButton.addActionListener(e -> applySimulation());
         buttonPanel.add(simulateButton);
-        mainPanel.add(buttonPanel);
+        add(buttonPanel, BorderLayout.SOUTH);
+    }
 
-        add(mainPanel, BorderLayout.CENTER);
+    private void addFormRow(JPanel panel, GridBagConstraints gbc, int row,
+            String labelText, JComponent field, boolean growField) {
+        gbc.gridy = row;
+        gbc.gridx = 0;
+        gbc.weightx = 0.0;
+        gbc.fill = GridBagConstraints.NONE;
+        panel.add(new JLabel(labelText), gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = growField ? 1.0 : 0.0;
+        gbc.fill = growField
+                ? GridBagConstraints.HORIZONTAL : GridBagConstraints.NONE;
+        panel.add(field, gbc);
+    }
+
+    private JTextField compactField(String value) {
+        return new JTextField(value, 10);
     }
 
     // ==================== 核心流程 ====================
@@ -159,13 +231,15 @@ public class SimulatedDataPanel extends JPanel {
      * 5. 渲染 TIFF → 导出 CSV
      */
     private void applySimulation() {
-        TaskRunner.run(this, simulateButton, logger,
+        TaskRunner.run(this, simulateButton, logger, progress,
                 this::generateSimulatedDataCore,
                 summary -> JOptionPane.showMessageDialog(this, summary,
                         "Done", JOptionPane.INFORMATION_MESSAGE));
     }
 
-    private String generateSimulatedDataCore() throws Exception {
+    private String generateSimulatedDataCore(ProgressSink sink) throws Exception {
+        ProgressSink out = sink == null ? (percent, message) -> { } : sink;
+
         SimulationConfig config = buildConfig();
         if (config.frames <= 0) {
             throw new IllegalArgumentException("Frames must be > 0");
@@ -188,20 +262,30 @@ public class SimulatedDataPanel extends JPanel {
 
         int nParticles = config.particleCount;
         int nModels = selectedModels.size();
-        logger.log("Simulation started: particles=" + nParticles
-                + " frames=" + config.frames + " models=" + nModels);
+        out.publish(5, "Simulation started: particles=" + nParticles
+                + " frames=" + config.frames + " models=" + nModels
+                + " fps=" + config.fps
+                + " D=" + (config.randomizeD ? "random" : config.brownianD));
 
         config.particles.clear();
         for (int p = 0; p < nParticles; p++) {
             MotionModel model = selectedModels.get(RAND.nextInt(nModels));
-            config.particles.add(ParticleConfig.randomFor(model, RAND));
+            config.particles.add(ParticleConfig.randomFor(model, RAND,
+                    config.randomizeD, config.brownianD));
         }
+        out.publish(15, "Particle parameters generated.");
 
         List<double[][]> trueTrajs = new ArrayList<>(nParticles);
-        for (ParticleConfig pc : config.particles) {
+        int reportEvery = Math.max(1, nParticles / 10);
+        for (int p = 0; p < nParticles; p++) {
             TrajectoryGenerator gen = TrajectoryGenerator.create(
-                    pc, config.frames, config.dt);
+                    config.particles.get(p), config.frames, config.dt);
             trueTrajs.add(gen.generate());
+            if ((p + 1) % reportEvery == 0 || p == nParticles - 1) {
+                int percent = 15 + (int) (35.0 * (p + 1) / nParticles);
+                out.publish(percent,
+                        "Generating true trajectories: " + (p + 1) + "/" + nParticles);
+            }
         }
 
         double maxCoord = config.resolution * config.pixelSize;
@@ -221,29 +305,94 @@ public class SimulatedDataPanel extends JPanel {
                 obsT[1][f] = ty + config.locError * RAND.nextGaussian();
             }
             obsTrajs.add(obsT);
+            if ((p + 1) % reportEvery == 0 || p == nParticles - 1) {
+                int percent = 50 + (int) (35.0 * (p + 1) / nParticles);
+                out.publish(percent,
+                        "Adding localization error: " + (p + 1) + "/" + nParticles);
+            }
         }
 
+        FrameProgressSink frameSink = (frame, total) -> {
+            int percent = 85 + (int) (10.0 * frame / total);
+            out.publish(percent,
+                    "Rendering image stack: frame " + frame + " of " + total);
+        };
         ImagePlus imp = ImageGenerator.generate(
-                obsTrajs, config.particles, config);
-        Path dir = Paths.get(System.getProperty("user.dir"));
-        Path tiffPath = dir.resolve("simulated_data.tif");
-        new FileSaver(imp).saveAsTiff(tiffPath.toString());
+                obsTrajs, config.particles, config, frameSink);
+        out.publish(95, "Image stack rendered.");
 
-        TrajectoryExporter.saveCsv(
-                config.particles, trueTrajs, obsTrajs, config.pixelSize);
-        Path csvPath = dir.resolve("simulated_trajectory.csv");
+        String outputText = outputDirField.getText().trim();
+        if (outputText.isEmpty()) {
+            throw new IllegalArgumentException("Output directory is required.");
+        }
+        Path baseDir = Paths.get(outputText);
+        Files.createDirectories(baseDir);
+        String runId = SimulationOutputPaths.uniqueRunId(
+                baseDir, LocalDateTime.now());
+        out.publish(96, "Run ID: " + runId);
 
+        Path tiffPath = baseDir.resolve(
+                SimulationOutputPaths.simulationTiffName(runId));
+        if (!new FileSaver(imp).saveAsTiff(tiffPath.toString())) {
+            throw new IOException("Failed to save TIFF: " + tiffPath);
+        }
+        out.publish(98, "TIFF saved.");
+
+        Path csvPath = baseDir.resolve(
+                SimulationOutputPaths.simulationCsvName(runId));
+        TrajectoryExporter.saveCsv(config.particles, trueTrajs, obsTrajs,
+                config.pixelSize, config.locError, csvPath);
+        out.publish(99, "Trajectory CSV saved.");
+
+        Preferences.userNodeForPackage(SimulatedDataPanel.class)
+                .put(PREFS_OUTPUT_DIR,
+                        SimulationOutputPaths.toPreferenceValue(
+                                desktopDirectory(), baseDir));
+
+        workingSet.setRunId(runId);
         workingSet.setSimulatedTiff(tiffPath);
         workingSet.setSimulatedTrajectory(csvPath);
+        out.publish(100, "Simulation output registered in Working Set.");
 
-        String summary = "Simulated data saved:\n"
+        return "Simulated data saved:\n"
+                + "  Run ID → " + runId + "\n"
                 + "  TIFF → " + tiffPath + "\n"
                 + "  Trajectory → " + csvPath + "\n"
                 + "Particles: " + nParticles
                 + "  Models: " + nModels
                 + "  Frames: " + config.frames;
-        logger.log("Simulation output registered in Working Set.");
-        return summary;
+    }
+
+    /** 返回当前机器的桌面目录。 */
+    private Path desktopDirectory() {
+        return SimulationOutputPaths.resolveDesktopDirectory();
+    }
+
+    /** 读取上次使用的输出目录，首次使用桌面下的默认目录。 */
+    private Path loadOutputDirectory() {
+        Path desktop = desktopDirectory();
+        String saved = Preferences.userNodeForPackage(SimulatedDataPanel.class)
+                .get(PREFS_OUTPUT_DIR, null);
+        if (saved != null && !saved.trim().isEmpty()) {
+            Path stored = Paths.get(saved.trim());
+            Path configured = SimulationOutputPaths.fromPreferenceValue(
+                    desktop, saved.trim());
+            configured = SimulationOutputPaths.normalizePreferencePath(
+                    desktop, configured);
+            if (!stored.isAbsolute() || Files.isDirectory(configured)) {
+                return configured;
+            }
+        }
+        return SimulationOutputPaths.defaultDirectory();
+    }
+
+    /** 弹出目录选择器设置输出根目录。 */
+    private void chooseOutputDirectory() {
+        JFileChooser chooser = new JFileChooser(outputDirField.getText().trim());
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            outputDirField.setText(chooser.getSelectedFile().getAbsolutePath());
+        }
     }
 
     /**
@@ -256,9 +405,25 @@ public class SimulatedDataPanel extends JPanel {
                 ((String) resolutionCombo.getSelectedItem()).split("x")[0]);
         c.particleCount = Integer.parseInt(particleCountField.getText().trim());
         c.frames = Integer.parseInt(framesField.getText().trim());
-        c.pixelSize = Double.parseDouble(pixelSizeField.getText().trim());
+        double pixelSizeUm = Double.parseDouble(pixelSizeField.getText().trim());
+        if (!(pixelSizeUm > 0.0)) {
+            throw new IllegalArgumentException("Pixel size must be > 0 µm/pixel.");
+        }
+        c.pixelSize = pixelSizeUm * 1000.0;
+
         c.snr = Double.parseDouble(snrField.getText().trim());
-        c.locError = Double.parseDouble(locErrorField.getText().trim());
+
+        double locErrorUm = Double.parseDouble(locErrorField.getText().trim());
+        if (!(locErrorUm >= 0.0)) {
+            throw new IllegalArgumentException("Localization error must be >= 0 µm.");
+        }
+        c.locError = locErrorUm * 1000.0;
+        c.setFps(Double.parseDouble(fpsField.getText().trim()));
+        c.randomizeD = randomizeDCheckBox.isSelected();
+        c.brownianD = Double.parseDouble(brownianDField.getText().trim());
+        if (!c.randomizeD && !(c.brownianD > 0.0)) {
+            throw new IllegalArgumentException("Brownian D must be > 0.");
+        }
 
         return c;
     }

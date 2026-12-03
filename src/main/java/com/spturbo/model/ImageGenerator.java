@@ -36,9 +36,26 @@ public class ImageGenerator {
      */
     public static ImagePlus generate(List<double[][]> obsTrajs,
             List<ParticleConfig> particles, SimulationConfig config) {
+        return generate(obsTrajs, particles, config, FrameProgressSink.NO_OP);
+    }
+
+    /**
+     * 生成图像栈，并在每帧完成后发布进度。
+     *
+     * @param obsTrajs      观测轨迹
+     * @param particles     粒子配置
+     * @param config        全局配置
+     * @param frameProgress 逐帧进度回调，可为 null
+     * @return 多帧 16 位 ImagePlus
+     */
+    public static ImagePlus generate(List<double[][]> obsTrajs,
+            List<ParticleConfig> particles, SimulationConfig config,
+            FrameProgressSink frameProgress) {
         if (obsTrajs.isEmpty()) {
             return null;
         }
+        FrameProgressSink sink = frameProgress == null
+                ? FrameProgressSink.NO_OP : frameProgress;
 
         double baseSignal = config.snr * 200.0;
         double noise = baseSignal / config.snr;
@@ -88,6 +105,7 @@ public class ImageGenerator {
             ShortProcessor ip = new ShortProcessor(
                     config.resolution, config.resolution, shortPixels, null);
             stack.addSlice("frame_" + (f + 1), ip);
+            sink.frame(f + 1, config.frames);
         }
 
         return new ImagePlus("simulated_data", stack);

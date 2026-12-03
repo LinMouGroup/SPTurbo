@@ -238,7 +238,8 @@ public class DenoisePanel extends JPanel {
                 : inputPath.getParent();
 
         TaskRunner.run(this, button, logger,
-                () -> DenoiseService.run(inputImage, config, outputDir, logger),
+                () -> DenoiseService.run(inputImage, config, outputDir, logger,
+                        workingSet.runId()),
                 result -> onFinished(result));
     }
 

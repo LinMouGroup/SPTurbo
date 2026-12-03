@@ -46,4 +46,13 @@ public class ConfigTest {
         assertTrue(ws.describe().contains("spots.csv"));
         assertEquals(path, ws.detectedSpots());
     }
+
+    @Test
+    public void workingSetTracksRunId() {
+        WorkingSet ws = new WorkingSet();
+        ws.setRunId("20261203_142017");
+
+        assertEquals("20261203_142017", ws.runId());
+        assertTrue(ws.describe().contains("Run: 20261203_142017"));
+    }
 }

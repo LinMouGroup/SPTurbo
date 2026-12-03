@@ -4,6 +4,7 @@ import com.spturbo.api.DenoiseConfig;
 import com.spturbo.api.DenoiseResult;
 import com.spturbo.api.SptLogger;
 import com.spturbo.model.DenoiseProcessor;
+import com.spturbo.model.SimulationOutputPaths;
 
 import ij.ImagePlus;
 import ij.io.FileSaver;
@@ -25,6 +26,14 @@ public final class DenoiseService {
                                     DenoiseConfig config,
                                     Path outputDir,
                                     SptLogger logger) throws Exception {
+        return run(input, config, outputDir, logger, null);
+    }
+
+    public static DenoiseResult run(ImagePlus input,
+                                    DenoiseConfig config,
+                                    Path outputDir,
+                                    SptLogger logger,
+                                    String runId) throws Exception {
         if (input == null) {
             throw new IllegalArgumentException("Input image is null.");
         }
@@ -50,8 +59,10 @@ public final class DenoiseService {
                 config.gaussian,
                 config.sigma);
 
-        String base = stripExtension(input.getTitle());
-        Path tiffPath = outputDir.resolve("denoised_" + base + ".tif");
+        String fileName = runId == null || runId.trim().isEmpty()
+                ? "denoised_" + stripExtension(input.getTitle()) + ".tif"
+                : SimulationOutputPaths.denoisedTiffName(runId);
+        Path tiffPath = outputDir.resolve(fileName);
         if (!new FileSaver(output).saveAsTiff(tiffPath.toString())) {
             throw new IllegalStateException("Failed to save denoised TIFF: " + tiffPath);
         }

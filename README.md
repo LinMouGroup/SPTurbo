@@ -55,6 +55,9 @@ spt/
         ├── service/ServiceCsvTest.java
         └── model/
             ├── DenoiseProcessorTest.java
+            ├── ImageGeneratorTest.java
+            ├── SimulationOutputPathsTest.java
+            ├── TrajectoryExporterTest.java
             ├── TrajectoryGeneratorTest.java
             ├── SpotDetectorTest.java
             ├── TrackingProcessorTest.java
@@ -62,9 +65,12 @@ spt/
             └── TrackingMetricsTest.java
 ```
 
-Detection 运行后会在当前目录生成 `detected_spots.csv`，并在图像副本上用黄色圆圈标出检测点。
-Tracking 读取 `detected_spots.csv`，输出 `tracked_trajectories.csv` 与 `tracking_metrics.csv`；若同目录存在
-`simulated_trajectory.csv`，指标会自动包含基于真值的 RMSE / completeness / purity。
+Simulated Data 的输出目录由面板里的 `Output Directory` 显式选择并记忆，首次默认用系统桌面下的 `SPTurbo_results_yyyyMMdd`（按当天日期）。桌面位置按平台解析：Windows 查用户 Shell Folder 注册表（因此 OneDrive 重定向只有真的生效时才会跟随），macOS/Linux 优先读 XDG `user-dirs.dirs`，否则用 `~/Desktop`，都没有时退回用户主目录。记忆时优先保存相对桌面的路径，换电脑后按当前桌面重新解析；桌面外的目录仍保存绝对路径。旧版 `SPTurbo/simulations`、`SPTurbo` 以及旧的 `SPTurbo_results_yyyyMMdd` 偏好都会自动迁移到当天目录。
+所有结果平铺在同一目录，**不建子目录**。每次运行分配一个 `yyyyMMdd_HHmmss` run ID，同秒冲突追加 `-2`、`-3`。文件名统一为 `sim_<runId>_data.tif`、`sim_<runId>_trajectory.csv`、`sim_<runId>_denoised.tif`、`sim_<runId>_spots.csv`、`sim_<runId>_tracks.csv`、`sim_<runId>_metrics.csv`。TIFF 或 CSV 写失败都会作为错误上报，不会静默跳过。
+Simulated Data 默认粒子数 `50`、帧数 `50`；`Motion Combination` 默认只勾选 `Brownian`。暴露的 `Frame Rate (fps)` 与 `Brownian D (µm²/s)` 中，fps 必须大于 0，内部换算 `dt = 1 / fps`。`Randomize D` 默认勾选，保持每个粒子在典型范围随机 D；取消勾选后，BROWNIAN、BLINKING 与 CONFINED 的布朗扩散分量使用固定 D，CTRW 与 MULTISTATE 的其余参数仍按原范围随机。
+界面长度单位采用 microscopy 习惯：`Pixel Size (µm/pixel)` 默认 `0.1`，`Localization Error (µm)` 默认 `0.01`；在配置边界乘以 1000 转成内部 nm。模型与轨迹 CSV 仍保留 `*_nm` 列以兼容历史数据，CSV 头同时写入 `pixel_size_um`、`loc_error_um` 及对应 nm 值。CSV 参数注释统一用 ASCII 的 `um` 与 `um^2/s`，避免 `µ`/`μ` 在非 UTF-8 环境乱码；界面仍显示 `µm`。
+Denoise 和 Detection 的输出写到输入文件所在目录，未选择输入文件时使用当前工作目录。对于由 SPTurbo 生成的 run，`WorkingSet` 中的 run ID 会让所有下游输出使用同一套扁平文件名；对外部输入文件仍保持旧的 `denoised_<base>.tif`、`detected_spots.csv`、`tracked_trajectories.csv`、`tracking_metrics.csv` 命名。
+Detection 在图像副本上用黄色圆圈标出检测点。Tracking 若在同一目录找到 `sim_<runId>_trajectory.csv`，指标会自动包含基于真值的 RMSE / completeness / purity。
 
 > **Tracking V1 范围**：当前只实现 NN / Hungarian/LAP + max displacement + gap closing + min track length。
 > Kalman Filter 与 HMM **尚未加入**，明确保留为后续增强层；加入时必须同步更新 `VERIFICATION.md`、
@@ -74,9 +80,12 @@ Tracking 读取 `detected_spots.csv`，输出 `tracked_trajectories.csv` 与 `tr
 
 - 主窗口是 `JTabbedPane` 工作台：Simulated Data / Denoise / Detection / Tracking / Analysis。
 - 所有长任务通过 `TaskRunner`（`SwingWorker`）在后台执行，日志统一进入底部 `LogPanel`。
+- `LogPanel` 用滚动文字显示任务阶段；Simulated Data 在生成粒子、轨迹、图像和保存文件时发布分阶段文字进度。
+- 图像栈渲染阶段每帧输出 `Rendering image stack: frame N of M`，避免长时间无反馈。
 - 各模块通过 immutable `Config` 对象传参，通过 `Result` 对象返回，避免长参数列表。
 - GUI 只收集参数与展示结果；算法调度、CSV 写出和日志由 `com.spturbo.service` 完成。
-- `WorkingSet` 显式保存上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
+- `WorkingSet` 显式保存当前 run ID 和上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
+- Working Set 标签每 2 秒自动刷新一次，也可点 `Refresh` 手动刷新；自动刷新只更新显示，不会自动从磁盘或活动图像推断结果来替代显式选择。
 - 所有输出 CSV 带 `#` 参数头，记录模块、算法、参数和源文件，便于复现。
 
 ## 后续规划（P2）

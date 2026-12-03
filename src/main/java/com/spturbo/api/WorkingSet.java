@@ -12,12 +12,23 @@ import java.nio.file.Path;
  */
 public final class WorkingSet {
 
+    /** 当前 SPTurbo run ID，所有结果文件共用 */
+    private String runId;
+
     private Path simulatedTiff;
     private Path simulatedTrajectory;
     private Path denoisedTiff;
     private Path detectedSpots;
     private Path tracksCsv;
     private Path metricsCsv;
+
+    public synchronized String runId() {
+        return runId;
+    }
+
+    public synchronized void setRunId(String value) {
+        this.runId = value;
+    }
 
     public synchronized Path simulatedTiff() {
         return simulatedTiff;
@@ -68,7 +79,8 @@ public final class WorkingSet {
     }
 
     public synchronized String describe() {
-        return "Simulated: " + name(simulatedTiff)
+        return "Run: " + (runId == null || runId.trim().isEmpty() ? "-" : runId)
+                + " | Simulated: " + name(simulatedTiff)
                 + " | Denoised: " + name(denoisedTiff)
                 + " | Spots: " + name(detectedSpots)
                 + " | Tracks: " + name(tracksCsv);

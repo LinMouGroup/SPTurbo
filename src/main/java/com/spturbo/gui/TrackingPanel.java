@@ -210,7 +210,8 @@ public class TrackingPanel extends JPanel {
         }
 
         TaskRunner.run(this, button, logger,
-                () -> TrackingService.run(inputCsv, config, logger),
+                () -> TrackingService.run(inputCsv, config, logger,
+                        workingSet.runId()),
                 result -> onFinished(result));
     }
 

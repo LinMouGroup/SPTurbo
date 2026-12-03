@@ -5,6 +5,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.spturbo.api.TrackingConfig;
 import com.spturbo.api.TrackingResult;
+import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.SpotDetector.Spot;
 import com.spturbo.model.TrackingCsv;
 
@@ -28,10 +29,10 @@ public class ServiceCsvTest {
             Spot spot = new Spot(1, 10.0, 20.0, 1.5, 1000.0, 100.0,
                     10.0, 0.5, 100.0, "LoG");
             TrackingCsv.writeSpots(path, Arrays.asList(spot),
-                    Arrays.asList("SPTurbo 1.6.0", "module=Detection"));
+                    Arrays.asList("SPTurbo " + TrackingCsv.VERSION, "module=Detection"));
 
             List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
-            assertTrue(lines.get(0).startsWith("# SPTurbo"));
+            assertEquals("# SPTurbo " + TrackingCsv.VERSION, lines.get(0));
             assertEquals(1, TrackingCsv.readSpots(path).size());
         } finally {
             Files.deleteIfExists(path);
@@ -57,12 +58,40 @@ public class ServiceCsvTest {
             List<String> metrics = Files.readAllLines(
                     result.metricsPath, StandardCharsets.UTF_8);
 
-            assertTrue(tracks.get(0).startsWith("# SPTurbo"));
-            assertTrue(metrics.get(0).startsWith("# SPTurbo"));
+            assertEquals("# SPTurbo " + TrackingCsv.VERSION, tracks.get(0));
+            assertEquals("# SPTurbo " + TrackingCsv.VERSION, metrics.get(0));
             assertTrue(result.summary.contains("track"));
         } finally {
             Files.deleteIfExists(dir.resolve("tracked_trajectories.csv"));
             Files.deleteIfExists(dir.resolve("tracking_metrics.csv"));
+            Files.deleteIfExists(detectionCsv);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    @Test
+    public void trackingServiceUsesFlatRunFileNames() throws Exception {
+        Path dir = Files.createTempDirectory("spt-flat-service");
+        String runId = "20261203_142017";
+        Path detectionCsv = dir.resolve(SimulationOutputPaths.spotsCsvName(runId));
+        Path tracks = dir.resolve(SimulationOutputPaths.tracksCsvName(runId));
+        Path metrics = dir.resolve(SimulationOutputPaths.metricsCsvName(runId));
+        try {
+            Files.write(detectionCsv, Arrays.asList(
+                    SpotDetectorCsvHeader.header(),
+                    "1,10.000,20.000,1.500,1000.00,100.00,10.00,0.500,100.000,LoG"
+            ), StandardCharsets.UTF_8);
+
+            TrackingResult result = TrackingService.run(
+                    detectionCsv, TrackingConfig.defaults(), null, runId);
+
+            assertEquals(SimulationOutputPaths.tracksCsvName(runId),
+                    result.tracksPath.getFileName().toString());
+            assertEquals(SimulationOutputPaths.metricsCsvName(runId),
+                    result.metricsPath.getFileName().toString());
+        } finally {
+            Files.deleteIfExists(tracks);
+            Files.deleteIfExists(metrics);
             Files.deleteIfExists(detectionCsv);
             Files.deleteIfExists(dir);
         }
