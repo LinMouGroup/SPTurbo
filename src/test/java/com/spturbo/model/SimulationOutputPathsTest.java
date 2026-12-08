@@ -188,6 +188,22 @@ public class SimulationOutputPathsTest {
     }
 
     @Test
+    public void simulationSourceBaseMatchesDownstreamBase() {
+        assertEquals("sim_20261203_142017_data",
+                SimulationOutputPaths.simulationSourceBase("20261203_142017"));
+    }
+
+    @Test
+    public void sourceBaseForTracksStripsOnlyPreviousStepSuffix() {
+        assertEquals("cell_stack",
+                SimulationOutputPaths.sourceBaseForTracks(
+                        Paths.get("cell_stack-tracks.csv")));
+        assertEquals("sim_20261203_142017_data",
+                SimulationOutputPaths.sourceBaseForTracks(
+                        Paths.get("sim_20261203_142017_data-tracks.csv")));
+    }
+
+    @Test
     public void truthCsvNameUsesRunIdWhenAvailable() {
         assertEquals("sim_20261203_142017_groundtruth.csv",
                 SimulationOutputPaths.truthCsvName(

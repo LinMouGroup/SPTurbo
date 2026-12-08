@@ -5,14 +5,24 @@ import com.spturbo.api.TrackingConfig;
 import com.spturbo.api.TrackingResult;
 import com.spturbo.api.WorkingSet;
 import com.spturbo.model.SimulationOutputPaths;
+import com.spturbo.model.Track;
+import com.spturbo.model.TrackingAutoEstimator;
+import com.spturbo.model.TrackingCsv;
 import com.spturbo.model.TrackingProcessor.LinkerMethod;
 import com.spturbo.service.TrackingService;
 
+import ij.ImagePlus;
+import ij.io.Opener;
+
+import java.io.IOException;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -76,8 +86,11 @@ public class TrackingPanel extends JPanel {
 
         JButton trackButton = new JButton("TRACK");
         trackButton.addActionListener(e -> applyTracking(trackButton));
+        JButton showTracksButton = new JButton("Show Tracks");
+        showTracksButton.addActionListener(e -> showTracks(showTracksButton));
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(trackButton);
+        buttonPanel.add(showTracksButton);
         mainPanel.add(buttonPanel);
 
         JScrollPane scrollPane = new JScrollPane(mainPanel);
@@ -111,11 +124,15 @@ public class TrackingPanel extends JPanel {
 
     private JPanel buildPresetPanel() {
         JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        panel.setBorder(BorderFactory.createTitledBorder("Preset"));
+        panel.setBorder(BorderFactory.createTitledBorder("Parameter Setup"));
         presetCombo = new JComboBox<>(new String[]{
                 "Normal", "Slow Diffusion", "Blinking"});
         presetCombo.addActionListener(e -> applyPreset());
         panel.add(presetCombo);
+        panel.add(Box.createHorizontalStrut(4));
+        JButton autoButton = new JButton("Auto Estimate");
+        autoButton.addActionListener(e -> autoEstimate(autoButton));
+        panel.add(autoButton);
         return panel;
     }
 
@@ -167,6 +184,33 @@ public class TrackingPanel extends JPanel {
         logger.log("Tracking preset: " + preset);
     }
 
+    private void autoEstimate(JButton button) {
+        final Path csv = inputCsv;
+        if (csv == null) {
+            logger.log("ERROR: Tracking: Select a spots CSV first.");
+            return;
+        }
+        TaskRunner.run(this, button, logger, "Tracking Auto Estimate",
+                () -> TrackingAutoEstimator.estimate(
+                        TrackingCsv.readSpots(csv)),
+                result -> {
+                    if (result == null) {
+                        logger.log("Tracking Auto Estimate: insufficient data; "
+                                + "kept current parameters.");
+                        return;
+                    }
+                    logger.log(result.summary);
+                    if (!result.hasSuggestion()) {
+                        return;
+                    }
+                    maxDisplacementField.setText(String.format(Locale.US,
+                            "%.1f", result.maxDisplacement));
+                    if (result.maxGap != null) {
+                        maxGapField.setText(String.valueOf(result.maxGap));
+                    }
+                });
+    }
+
     private void selectCsv() {
         JFileChooser chooser = new JFileChooser(
                 SimulationOutputPaths.resolveDesktopDirectory().toFile());
@@ -191,6 +235,7 @@ public class TrackingPanel extends JPanel {
     private void setInput(Path path) {
         this.inputCsv = path;
         setSourceText(path.getFileName().toString());
+        workingSet.setSource(SimulationOutputPaths.sourceBaseForTracking(path));
         logger.log("Tracking input: " + path);
     }
 
@@ -230,6 +275,65 @@ public class TrackingPanel extends JPanel {
         workingSet.setTracksCsv(result.tracksPath);
         workingSet.setMetricsCsv(result.metricsPath);
         logger.log(result.summary);
+    }
+
+    private void showTracks(JButton button) {
+        Path csv = inputCsv;
+        if (csv == null) {
+            logger.log("ERROR: Show Tracks: Select a spots CSV first.");
+            return;
+        }
+        TaskRunner.run(this, button, logger, "Show Tracks",
+                () -> buildTrackOverlayData(csv),
+                data -> {
+                    ImagePlus display = data.image.duplicate();
+                    display.setTitle(data.image.getTitle() + " Tracked");
+                    RoiEnabler.addTrackOverlay(display, data.tracks);
+                    display.show();
+                    logger.log("Tracking overlay: " + data.tracks.size()
+                            + " track(s) from " + data.tracksPath
+                            + " on " + data.tiffPath);
+                });
+    }
+
+    private static OverlayData buildTrackOverlayData(Path csv)
+            throws IOException {
+        Path dir = csv.toAbsolutePath().getParent();
+        String base = SimulationOutputPaths.sourceBaseForTracking(csv);
+        Path tracksPath = dir.resolve(SimulationOutputPaths.tracksCsvName(base));
+        if (!Files.isRegularFile(tracksPath)) {
+            throw new IOException("Tracks CSV not found: " + tracksPath);
+        }
+        List<Track> tracks = TrackingCsv.readTracks(tracksPath);
+        String[] candidates = {
+                SimulationOutputPaths.denoisedTiffName(base), base + ".tif"
+        };
+        for (String candidate : candidates) {
+            Path tiff = dir.resolve(candidate);
+            if (!Files.isRegularFile(tiff)) {
+                continue;
+            }
+            ImagePlus image = new Opener().openImage(tiff.toString());
+            if (image != null) {
+                return new OverlayData(tracks, image, tiff, tracksPath);
+            }
+        }
+        throw new IOException("No denoised or raw TIFF found beside " + csv);
+    }
+
+    private static final class OverlayData {
+        final List<Track> tracks;
+        final ImagePlus image;
+        final Path tiffPath;
+        final Path tracksPath;
+
+        OverlayData(List<Track> tracks, ImagePlus image,
+                    Path tiffPath, Path tracksPath) {
+            this.tracks = tracks;
+            this.image = image;
+            this.tiffPath = tiffPath;
+            this.tracksPath = tracksPath;
+        }
     }
 
     private static JTextArea createSourceLabel() {

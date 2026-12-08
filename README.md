@@ -48,7 +48,8 @@ spt/
     │   │       ├── TrackingSpot.java / Track.java
     │   │       ├── TrackingProcessor.java
     │   │       ├── TrackingCsv.java
-    │   │       └── TrackingMetrics.java
+    │   │       ├── TrackingMetrics.java
+    │   │       └── TrackingAutoEstimator.java   # Tracking 起始值诊断与保守建议
     │   └── resources/plugins.config      # IJ1 菜单注册
     └── test/java/com/spturbo/
         ├── api/ConfigTest.java
@@ -60,6 +61,7 @@ spt/
             ├── TrajectoryExporterTest.java
             ├── TrajectoryGeneratorTest.java
             ├── SpotDetectorTest.java
+            ├── TrackingAutoEstimatorTest.java
             ├── TrackingProcessorTest.java
             ├── TrackingCsvTest.java
             └── TrackingMetricsTest.java
@@ -70,7 +72,7 @@ Simulated Data 的输出目录由面板里的 `Output Directory` 显式选择并
 Simulated Data 默认粒子数 `50`、帧数 `50`；`Motion Combination` 默认只勾选 `Brownian`。暴露的 `Frame Rate (fps)` 与 `Brownian D (µm²/s)` 中，fps 必须大于 0，内部换算 `dt = 1 / fps`。`Randomize D` 默认勾选，保持每个粒子在典型范围随机 D；取消勾选后，BROWNIAN、BLINKING 与 CONFINED 的布朗扩散分量使用固定 D，CTRW 与 MULTISTATE 的其余参数仍按原范围随机。
 界面长度单位采用 microscopy 习惯：`Pixel Size (µm/pixel)` 默认 `0.1`，`Localization Error (µm)` 默认 `0.01`；在配置边界乘以 1000 转成内部 nm。模型与轨迹 CSV 仍保留 `*_nm` 列以兼容历史数据，CSV 头同时写入 `pixel_size_um`、`loc_error_um` 及对应 nm 值。CSV 参数注释统一用 ASCII 的 `um` 与 `um^2/s`，避免 `µ`/`μ` 在非 UTF-8 环境乱码；界面仍显示 `µm`。
 Denoise 和 Detection 的输出写到输入文件所在目录，未选择输入文件时使用当前工作目录。所有下游输出统一使用 source-centric 后缀命名，不再根据模拟/真实数据或 `WorkingSet.runId()` 切换规则；`WorkingSet` 仅保存各步骤结果路径并供 `Use ... Output` 显式选用。
-Detection 在图像副本上用黄色圆圈标出检测点。Detection 面板的 `Auto Estimate` 采用两层策略：先用高阈值 LoG 候选与 2D Gaussian 拟合筛出可信亮点，再由背景响应分布估计 SNR 阈值；sigma 与 NMS 来自拟合结果而非粗糙响应尺度。推荐值有保守下限：`SNR Threshold` 不低于 `5.0`，可信亮点不足或背景无法分离时保留当前参数并写日志。它只填 `Sigma Min`、`Sigma Max`、`Sigma Steps`、`SNR Threshold`、`NMS Radius`，不启动检测，也不修改 `Method`。Tracking 若能从输入 base 解析出 SPTurbo run ID，并在同目录找到 `sim_<runId>_groundtruth.csv`，指标会自动包含基于真值的 RMSE / completeness / purity；非 run 数据使用 `<base>-groundtruth.csv`。
+Detection 在图像副本上用黄色圆圈标出检测点。Detection 面板的 `Auto Estimate` 采用两层策略：先用高阈值 LoG 候选与 2D Gaussian 拟合筛出可信亮点，再由背景响应分布估计 SNR 阈值；sigma 与 NMS 来自拟合结果而非粗糙响应尺度。推荐值有保守下限：`SNR Threshold` 不低于 `5.0`，可信亮点不足或背景无法分离时保留当前参数并写日志。它只填 `Sigma Min`、`Sigma Max`、`Sigma Steps`、`SNR Threshold`、`NMS Radius`，不启动检测，也不修改 `Method`。Tracking 面板的 `Auto Estimate` 基于当前显式选择的 detection CSV 输出相邻帧近邻位移分位数、点间距和缺帧重现阶段；只有诊断可靠时才给出 `Max Displacement`（可选弱提示 `Max Gap`）的保守起始值，不修改 linker / `Min Track Length`、不启动 Tracking，且必须由用户按真实运动速度确认。`TRACK` 右侧的 `Show Tracks` 从当前显式选择的 detection CSV 推导同目录的 `<base>-tracks.csv` 与 TIFF（优先 `<base>-denoised.tif`，其次 `<base>.tif`），把轨迹以彩色连线叠加到图像副本上，不绘制额外点标记；尾迹按帧累积，只显示截至当前帧的轨迹，不提前显示未来帧，gap link 用虚线区分，找不到文件时报错。Tracking 若能从输入 base 解析出 SPTurbo run ID，并在同目录找到 `sim_<runId>_groundtruth.csv`，指标会自动包含基于真值的 RMSE / completeness / purity；非 run 数据使用 `<base>-groundtruth.csv`。
 
 > **Tracking V1 范围**：当前只实现 NN / Hungarian/LAP + max displacement + gap closing + min track length。
 > Kalman Filter 与 HMM **尚未加入**，明确保留为后续增强层；加入时必须同步更新 `VERIFICATION.md`、
@@ -84,8 +86,8 @@ Detection 在图像副本上用黄色圆圈标出检测点。Detection 面板的
 - 图像栈渲染阶段每帧输出 `Rendering image stack: frame N of M`，避免长时间无反馈。
 - 各模块通过 immutable `Config` 对象传参，通过 `Result` 对象返回，避免长参数列表。
 - GUI 只收集参数与展示结果；算法调度、CSV 写出和日志由 `com.spturbo.service` 完成。
-- `WorkingSet` 显式保存当前 run ID 和上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
-- Working Set 状态每 2 秒自动刷新一次，也可点 `Refresh` 手动刷新；状态按行显示，每个字段一行，长文件名自动换行；自动刷新只更新显示，不会自动从磁盘或活动图像推断结果来替代显式选择。
+- `WorkingSet` 显式保存当前 run ID、最近一次显式选择的数据源 base 和上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
+- Working Set 状态每 2 秒自动刷新一次，也可点 `Refresh` 手动刷新；状态按行显示，每个字段一行，长文件名自动换行；自动刷新只更新显示，不会自动从磁盘或活动图像推断结果来替代显式选择。`Source` 行始终显示当前数据：模拟数据为 `sim_<runId>_data`，真实数据为显式选择的输入文件 base；若已登记结果的文件名 base 不一致，则显示 `mixed (check input selections)`，底层数据源仍取最近一次显式选择。
 - Detection / Denoise / Tracking 的输入文件名完整显示并自动换行，不使用省略号截断。
 - 主窗口默认 `1100×800`；各主要面板主内容可滚动，操作按钮无需用户手动拉伸窗口即可到达。
 - 所有输出 CSV 带 `#` 参数头，记录模块、算法、参数和源文件，便于复现。

@@ -182,6 +182,7 @@ public class DenoisePanel extends JPanel {
         this.inputPath = path;
         this.inputImage = image;
         setSourceText(describe(image));
+        workingSet.setSource(SimulationOutputPaths.sourceBaseForDenoise(path));
         logger.log("Denoise input: " + path);
     }
 

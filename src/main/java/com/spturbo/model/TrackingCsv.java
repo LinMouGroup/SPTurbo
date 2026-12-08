@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -85,6 +86,64 @@ public final class TrackingCsv {
                     spot.chi2, spot.response, spot.method));
         }
         return result;
+    }
+
+    /**
+     * 读取 Tracking 输出的 tracks CSV，恢复轨迹与 gap link 标记。
+     *
+     * @param path tracks CSV 路径，不能为 null
+     * @return 按 track_id 顺序排列的轨迹列表
+     * @throws IOException 文件读取失败
+     */
+    public static List<Track> readTracks(Path path) throws IOException {
+        Map<Integer, Track> tracks = new LinkedHashMap<Integer, Track>();
+        try (BufferedReader reader = Files.newBufferedReader(
+                path, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.trim().isEmpty() && !line.startsWith("#")) {
+                    break;
+                }
+            }
+            if (line == null) {
+                return new ArrayList<Track>();
+            }
+            Map<String, Integer> columns = indexColumns(line);
+            int idCol = require(columns, "track_id");
+            int frameCol = require(columns, "frame");
+            int xCol = require(columns, "x_px");
+            int yCol = require(columns, "y_px");
+            int maxRequired = Math.max(Math.max(idCol, frameCol),
+                    Math.max(xCol, yCol));
+
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+                String[] parts = line.split(",", -1);
+                if (parts.length <= maxRequired) {
+                    continue;
+                }
+                int id = Integer.parseInt(parts[idCol].trim());
+                int frame = Integer.parseInt(parts[frameCol].trim());
+                double x = Double.parseDouble(parts[xCol].trim());
+                double y = Double.parseDouble(parts[yCol].trim());
+                boolean gapLink = optionalInt(parts, columns, "gap_link") != 0;
+                TrackingSpot spot = new TrackingSpot(frame, x, y,
+                        optionalDouble(parts, columns, "sigma_px"),
+                        0.0, 0.0,
+                        optionalDouble(parts, columns, "snr"),
+                        0.0, 0.0,
+                        optionalString(parts, columns, "method"));
+                Track track = tracks.get(id);
+                if (track == null) {
+                    track = new Track(id);
+                    tracks.put(id, track);
+                }
+                track.add(spot, gapLink);
+            }
+        }
+        return new ArrayList<Track>(tracks.values());
     }
 
     public static void writeSpots(Path path,
@@ -179,6 +238,17 @@ public final class TrackingCsv {
             return 0.0;
         }
         return Double.parseDouble(parts[index].trim());
+    }
+
+    private static int optionalInt(String[] parts,
+                                   Map<String, Integer> columns,
+                                   String name) {
+        Integer index = columns.get(name);
+        if (index == null || index >= parts.length
+                || parts[index].trim().isEmpty()) {
+            return 0;
+        }
+        return Integer.parseInt(parts[index].trim());
     }
 
     private static String optionalString(String[] parts,

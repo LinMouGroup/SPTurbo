@@ -223,6 +223,7 @@ public class DetectionPanel extends JPanel {
         this.inputPath = path;
         this.inputImage = image;
         setSourceText(describe(image));
+        workingSet.setSource(SimulationOutputPaths.sourceBaseForDetection(path));
         logger.log("Detection input: " + path);
     }
 

@@ -6,6 +6,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import com.spturbo.model.SimulationOutputPaths;
+
 /**
  * 显式工作流状态：保存各模块结果路径，供下一步按钮显式选用。
  *
@@ -16,8 +18,13 @@ import java.util.Locale;
  */
 public final class WorkingSet {
 
+    private static final String MIXED = "mixed (check input selections)";
+
     /** 当前 SPTurbo run ID，所有结果文件共用 */
     private String runId;
+
+    /** 最近一次显式选择的数据源 base：模拟为 sim_<runId>_data，真实数据为输入文件名去扩展名 */
+    private String source;
 
     private Path simulatedTiff;
     private Path simulatedTrajectory;
@@ -32,6 +39,15 @@ public final class WorkingSet {
 
     public synchronized void setRunId(String value) {
         this.runId = value;
+    }
+
+    public synchronized String source() {
+        return source;
+    }
+
+    public synchronized void setSource(String value) {
+        this.source = value == null || value.trim().isEmpty()
+                ? null : value.trim();
     }
 
     public synchronized Path simulatedTiff() {
@@ -83,23 +99,55 @@ public final class WorkingSet {
     }
 
     public synchronized String describe() {
-        return "Run: " + (runId == null || runId.trim().isEmpty() ? "-" : runId)
+        return "Source: " + sourceValue()
                 + " | Simulated: " + name(simulatedTiff)
                 + " | Denoised: " + name(denoisedTiff)
-                + " | Spots: " + name(detectedSpots)
+                + " | Detection: " + name(detectedSpots)
                 + " | Tracks: " + name(tracksCsv);
     }
 
     /** 返回逐行 Working Set 状态，供 GUI 多行显示。 */
     public synchronized List<String> describeLines() {
         List<String> lines = new ArrayList<String>();
-        lines.add(line("Run:",
-                runId == null || runId.trim().isEmpty() ? "-" : runId));
+        lines.add(line("Source:", sourceValue()));
         lines.add(line("Simulated:", name(simulatedTiff)));
         lines.add(line("Denoised:", name(denoisedTiff)));
-        lines.add(line("Spots:", name(detectedSpots)));
+        lines.add(line("Detection:", name(detectedSpots)));
         lines.add(line("Tracks:", name(tracksCsv)));
         return Collections.unmodifiableList(lines);
+    }
+
+    /**
+     * 显示最近一次显式选用的数据源；若已登记的结果文件来自不同 base，
+     * 则显示 mixed 并提示检查输入选择。
+     */
+    private String sourceValue() {
+        String latest = source == null || source.trim().isEmpty()
+                ? null : source.trim();
+        List<String> bases = new ArrayList<String>();
+        if (simulatedTiff != null) {
+            bases.add(SimulationOutputPaths.sourceBaseForDenoise(simulatedTiff));
+        }
+        if (denoisedTiff != null) {
+            bases.add(SimulationOutputPaths.sourceBaseForDetection(denoisedTiff));
+        }
+        if (detectedSpots != null) {
+            bases.add(SimulationOutputPaths.sourceBaseForTracking(detectedSpots));
+        }
+        if (tracksCsv != null) {
+            bases.add(SimulationOutputPaths.sourceBaseForTracks(tracksCsv));
+        }
+
+        String fromResults = bases.isEmpty() ? null : bases.get(0);
+        for (String base : bases) {
+            if (!base.equals(fromResults)) {
+                return MIXED;
+            }
+        }
+        if (latest == null) {
+            return fromResults == null ? "-" : fromResults;
+        }
+        return fromResults == null || fromResults.equals(latest) ? latest : MIXED;
     }
 
     private static String line(String label, String value) {

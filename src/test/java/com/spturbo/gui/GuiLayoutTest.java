@@ -66,8 +66,36 @@ public class GuiLayoutTest {
     }
 
     @Test
-    public void trackingButtonIsInScrollableContent() {
-        assertScrollableButtons(new TrackingPanel(), "TRACK");
+    public void trackingButtonsAreInScrollableContent() {
+        assertScrollableButtons(new TrackingPanel(),
+                "Auto Estimate", "TRACK", "Show Tracks");
+    }
+
+    @Test
+    public void trackingActionsFollowWorkflowOrder() {
+        JPanel actions = findPanelWithDirectButtons(
+                new TrackingPanel(), "TRACK", "Show Tracks");
+        assertNotNull("Expected TRACK / Show Tracks action row", actions);
+        List<String> order = new ArrayList<String>();
+        for (Component child : actions.getComponents()) {
+            if (child instanceof JButton) {
+                order.add(((JButton) child).getText());
+            }
+        }
+        assertEquals(Arrays.asList("TRACK", "Show Tracks"), order);
+    }
+
+    @Test
+    public void trackingParameterSetupGroupHoldsAutoEstimate() {
+        JPanel setup = findPanelWithTitle(
+                new TrackingPanel(), "Parameter Setup");
+        assertNotNull("Expected Parameter Setup panel", setup);
+        Set<String> buttons = new HashSet<String>();
+        collectButtons(setup, buttons);
+        assertTrue("Auto Estimate must sit with Parameter Setup",
+                buttons.contains("Auto Estimate"));
+        assertFalse("TRACK must stay in the action row",
+                buttons.contains("TRACK"));
     }
 
     @Test

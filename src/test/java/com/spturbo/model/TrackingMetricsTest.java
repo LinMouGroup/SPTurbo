@@ -52,6 +52,34 @@ public class TrackingMetricsTest {
     }
 
     @Test
+    public void evaluateSkipsCommentHeaderInTruthCsv() throws Exception {
+        Path truth = Files.createTempFile("spt-truth-comments", ".csv");
+        try {
+            Files.write(truth, Arrays.asList(
+                    "# === Simulation Parameters ===",
+                    "# pixel_size_um=0.100000",
+                    "particle_index,frame,true_x_nm,true_y_nm,obs_x_nm,obs_y_nm,obs_x_px,obs_y_px",
+                    "1,1,0,0,1000,2000,10.000,20.000",
+                    "1,2,0,0,1050,2020,10.500,20.200",
+                    "1,3,0,0,1100,2040,11.000,20.400"
+            ), StandardCharsets.UTF_8);
+
+            Result result = TrackingProcessor.track(
+                    Arrays.asList(spot(1, 10.0, 20.0),
+                            spot(2, 10.5, 20.2),
+                            spot(3, 11.0, 20.4)),
+                    LinkerMethod.HUNGARIAN, 5.0, 1, 2);
+
+            TrackingMetrics metrics = TrackingMetrics.evaluate(result, truth);
+
+            assertTrue(metrics.groundTruthAvailable);
+            assertEquals(1, metrics.matchedTracks);
+        } finally {
+            Files.deleteIfExists(truth);
+        }
+    }
+
+    @Test
     public void evaluateWithoutTruthReturnsBasicMetrics() throws Exception {
         Result result = TrackingProcessor.track(
                 Arrays.asList(spot(1, 1.0, 1.0), spot(2, 2.0, 2.0)),

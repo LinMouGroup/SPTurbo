@@ -172,7 +172,11 @@ public final class TrackingMetrics {
                 new TreeMap<Integer, Map<Integer, double[]>>();
         try (BufferedReader reader = Files.newBufferedReader(
                 path, StandardCharsets.UTF_8)) {
-            String line = reader.readLine();
+            String line;
+            do {
+                line = reader.readLine();
+            } while (line != null
+                    && (line.trim().isEmpty() || line.startsWith("#")));
             if (line == null) {
                 return truth;
             }

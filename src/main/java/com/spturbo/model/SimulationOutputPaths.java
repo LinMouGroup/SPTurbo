@@ -57,6 +57,7 @@ public final class SimulationOutputPaths {
 
     private static final String DENOISED_SUFFIX = "-denoised";
     private static final String DETECTION_SUFFIX = "-detection";
+    private static final String TRACKS_SUFFIX = "-tracks";
 
     private SimulationOutputPaths() {
     }
@@ -231,6 +232,14 @@ public final class SimulationOutputPaths {
         return matcher.find() ? matcher.group(1) : null;
     }
 
+    /** 模拟数据源 base：{@code sim_<runId>_data}，与下游结果文件名对齐。 */
+    public static String simulationSourceBase(String runId) {
+        if (runId == null || runId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Run ID is required.");
+        }
+        return "sim_" + runId.trim() + "_data";
+    }
+
     /** Denoise 输入 base：只去扩展名，不剥离 -denoised，避免覆盖输入。 */
     public static String sourceBaseForDenoise(Path path) {
         if (path == null || path.getFileName() == null) {
@@ -267,6 +276,18 @@ public final class SimulationOutputPaths {
         return stripPreviousSuffix(fileName, DETECTION_SUFFIX);
     }
 
+    /** Tracks 结果反推 source base：去扩展名并剥离 -tracks。 */
+    public static String sourceBaseForTracks(Path path) {
+        if (path == null || path.getFileName() == null) {
+            throw new IllegalArgumentException("Input path is required.");
+        }
+        return sourceBaseForTracks(path.getFileName().toString());
+    }
+
+    public static String sourceBaseForTracks(String fileName) {
+        return stripPreviousSuffix(fileName, TRACKS_SUFFIX);
+    }
+
     /** 模拟数据 TIFF 文件名。 */
     public static String simulationTiffName(String runId) {
         return runFile(runId, "data.tif");
@@ -300,7 +321,7 @@ public final class SimulationOutputPaths {
 
     /** 追踪轨迹 CSV 文件名。 */
     public static String tracksCsvName(String base) {
-        return stepFileName(base, "-tracks.csv");
+        return stepFileName(base, TRACKS_SUFFIX + ".csv");
     }
 
     /** 追踪指标 CSV 文件名。 */

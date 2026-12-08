@@ -51,18 +51,22 @@ public class ConfigTest {
     }
 
     @Test
-    public void workingSetTracksRunId() {
+    public void workingSetTracksRunIdAndSource() {
         WorkingSet ws = new WorkingSet();
         ws.setRunId("20261203_142017");
+        ws.setSource("sim_20261203_142017_data");
 
         assertEquals("20261203_142017", ws.runId());
-        assertTrue(ws.describe().contains("Run: 20261203_142017"));
+        assertEquals("sim_20261203_142017_data", ws.source());
+        assertTrue(ws.describe().contains("Source: sim_20261203_142017_data"));
+        assertFalse(ws.describe().contains("Run:"));
     }
 
     @Test
     public void workingSetDescribeLinesAreOneStatusPerLine() {
         WorkingSet ws = new WorkingSet();
         ws.setRunId("20261203_142017");
+        ws.setSource("sim_20261203_142017_data");
         ws.setSimulatedTiff(Paths.get("sim_20261203_142017_data.tif"));
         ws.setDenoisedTiff(Paths.get(
                 "sim_20261203_142017_data-denoised.tif"));
@@ -73,18 +77,59 @@ public class ConfigTest {
         List<String> lines = ws.describeLines();
 
         assertEquals(5, lines.size());
-        assertTrue(lines.get(0).startsWith("Run:"));
-        assertTrue(lines.get(0).contains("20261203_142017"));
+        assertTrue(lines.get(0).startsWith("Source:"));
+        assertTrue(lines.get(0).contains("sim_20261203_142017_data"));
+        assertFalse(lines.get(0).contains("mixed"));
         assertTrue(lines.get(1).startsWith("Simulated:"));
         assertTrue(lines.get(1).contains("sim_20261203_142017_data.tif"));
         assertTrue(lines.get(2).startsWith("Denoised:"));
         assertTrue(lines.get(2).contains("-denoised.tif"));
-        assertTrue(lines.get(3).startsWith("Spots:"));
+        assertTrue(lines.get(3).startsWith("Detection:"));
         assertTrue(lines.get(3).contains("-detection.csv"));
         assertTrue(lines.get(4).startsWith("Tracks:"));
         assertTrue(lines.get(4).contains("-tracks.csv"));
         for (String line : lines) {
             assertFalse(line.contains("|"));
         }
+    }
+
+    @Test
+    public void workingSetShowsRealDataSourceWithoutRunId() {
+        WorkingSet ws = new WorkingSet();
+        ws.setSource("cell_stack");
+        ws.setDenoisedTiff(Paths.get("cell_stack-denoised.tif"));
+        ws.setDetectedSpots(Paths.get("cell_stack-detection.csv"));
+        ws.setTracksCsv(Paths.get("cell_stack-tracks.csv"));
+
+        List<String> lines = ws.describeLines();
+
+        assertEquals("cell_stack", ws.source());
+        assertTrue(lines.get(0).contains("cell_stack"));
+        assertFalse(lines.get(0).contains("mixed"));
+    }
+
+    @Test
+    public void workingSetFallsBackToRegisteredResultSource() {
+        WorkingSet ws = new WorkingSet();
+        ws.setDenoisedTiff(Paths.get("cell_stack-denoised.tif"));
+        ws.setDetectedSpots(Paths.get("cell_stack-detection.csv"));
+
+        assertTrue(ws.describeLines().get(0).contains("cell_stack"));
+    }
+
+    @Test
+    public void workingSetShowsMixedWhenSourcesDiffer() {
+        WorkingSet ws = new WorkingSet();
+        ws.setSource("B");
+        ws.setSimulatedTiff(Paths.get("sim_20261203_142017_data.tif"));
+        ws.setDenoisedTiff(Paths.get("A-denoised.tif"));
+        ws.setDetectedSpots(Paths.get("B-detection.csv"));
+
+        List<String> lines = ws.describeLines();
+
+        assertEquals("B", ws.source());
+        assertTrue(lines.get(0).contains("mixed"));
+        assertTrue(lines.get(0).contains("check input selections"));
+        assertTrue(ws.describe().contains("mixed"));
     }
 }

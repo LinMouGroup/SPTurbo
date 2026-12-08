@@ -279,14 +279,14 @@ public final class TrackingProcessor {
         }
         for (int i = 0; i < t; i++) {
             int gap = Math.max(1, frame - tracks.get(i).lastFrame());
-            cost[i][t + i] = 2.0 * maxDisplacement * gap;
+            cost[i][s + i] = 2.0 * maxDisplacement * gap;
         }
         for (int j = 0; j < s; j++) {
             cost[t + j][j] = 4.0 * maxDisplacement;
         }
         for (int j = 0; j < s; j++) {
             for (int i = 0; i < t; i++) {
-                cost[t + j][t + i] = 0.0;
+                cost[t + j][s + i] = 0.0;
             }
         }
 

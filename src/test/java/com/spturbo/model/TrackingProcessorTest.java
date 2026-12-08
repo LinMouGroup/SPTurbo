@@ -75,6 +75,42 @@ public class TrackingProcessorTest {
     }
 
     @Test
+    public void hungarianHandlesMoreActiveTracksThanSpots() {
+        List<TrackingSpot> spots = new ArrayList<>();
+        spots.add(spot(1, 0.0, 0.0));
+        spots.add(spot(1, 10.0, 0.0));
+        spots.add(spot(1, 20.0, 0.0));
+        spots.add(spot(1, 30.0, 0.0));
+        spots.add(spot(2, 0.2, 0.0));
+
+        Result result = TrackingProcessor.track(
+                spots, LinkerMethod.HUNGARIAN, 5.0, 1, 1);
+
+        assertEquals(4, result.tracks.size());
+        Track linked = findByFirstX(result.tracks, 0.0);
+        assertEquals(2, linked.size());
+        assertClose(0.2, linked.lastSpot().x, 0.01);
+    }
+
+    @Test
+    public void hungarianHandlesMoreSpotsThanActiveTracks() {
+        List<TrackingSpot> spots = new ArrayList<>();
+        spots.add(spot(1, 0.0, 0.0));
+        spots.add(spot(2, 0.2, 0.0));
+        spots.add(spot(2, 10.0, 0.0));
+        spots.add(spot(2, 20.0, 0.0));
+        spots.add(spot(2, 30.0, 0.0));
+
+        Result result = TrackingProcessor.track(
+                spots, LinkerMethod.HUNGARIAN, 5.0, 1, 1);
+
+        assertEquals(4, result.tracks.size());
+        Track linked = findByFirstX(result.tracks, 0.0);
+        assertEquals(2, linked.size());
+        assertClose(0.2, linked.lastSpot().x, 0.01);
+    }
+
+    @Test
     public void gapClosingBridgesOneMissingFrame() {
         List<TrackingSpot> spots = new ArrayList<>();
         spots.add(spot(1, 0.0, 0.0));

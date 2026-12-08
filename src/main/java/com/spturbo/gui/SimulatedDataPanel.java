@@ -350,6 +350,7 @@ public class SimulatedDataPanel extends JPanel {
                                 desktopDirectory(), baseDir));
 
         workingSet.setRunId(runId);
+        workingSet.setSource(SimulationOutputPaths.simulationSourceBase(runId));
         workingSet.setSimulatedTiff(tiffPath);
         workingSet.setSimulatedTrajectory(csvPath);
         out.publish(100, "Simulation output registered in Working Set.");

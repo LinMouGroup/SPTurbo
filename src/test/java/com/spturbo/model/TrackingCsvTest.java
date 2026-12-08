@@ -1,6 +1,7 @@
 package com.spturbo.model;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -77,6 +78,34 @@ public class TrackingCsvTest {
             assertEquals(Track.csvHeader(), lines.get(0));
             assertEquals(3, lines.size());
             assertTrue(lines.get(1).startsWith("1,1,10.000,20.000"));
+        } finally {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    @Test
+    public void readTracksRestoresIdsCoordinatesAndGapLinks() throws Exception {
+        Track first = new Track(1);
+        first.add(spot(1, 10.0, 20.0), false);
+        first.add(spot(3, 10.5, 20.2), true);
+        Track second = new Track(2);
+        second.add(spot(1, 50.0, 60.0), false);
+        Path path = Files.createTempFile("spt-tracks-read", ".csv");
+
+        try {
+            TrackingCsv.writeTracks(path, Arrays.asList(first, second),
+                    Arrays.asList("module=Tracking"));
+
+            List<Track> restored = TrackingCsv.readTracks(path);
+
+            assertEquals(2, restored.size());
+            assertEquals(1, restored.get(0).id());
+            assertEquals(2, restored.get(0).size());
+            assertEquals(10.5, restored.get(0).points().get(1).spot.x, 1e-3);
+            assertTrue(restored.get(0).points().get(1).gapLink);
+            assertEquals(2, restored.get(1).id());
+            assertEquals(1, restored.get(1).size());
+            assertFalse(restored.get(1).points().get(0).gapLink);
         } finally {
             Files.deleteIfExists(path);
         }
