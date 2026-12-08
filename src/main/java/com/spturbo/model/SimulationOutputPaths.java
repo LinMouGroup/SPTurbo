@@ -55,6 +55,9 @@ public final class SimulationOutputPaths {
     private static final Pattern RUN_ID = Pattern.compile(
             "^sim_(\\d{8}_\\d{6}(?:-\\d+)?)_");
 
+    private static final String DENOISED_SUFFIX = "-denoised";
+    private static final String DETECTION_SUFFIX = "-detection";
+
     private SimulationOutputPaths() {
     }
 
@@ -228,34 +231,81 @@ public final class SimulationOutputPaths {
         return matcher.find() ? matcher.group(1) : null;
     }
 
+    /** Denoise 输入 base：只去扩展名，不剥离 -denoised，避免覆盖输入。 */
+    public static String sourceBaseForDenoise(Path path) {
+        if (path == null || path.getFileName() == null) {
+            throw new IllegalArgumentException("Input path is required.");
+        }
+        return sourceBaseForDenoise(path.getFileName().toString());
+    }
+
+    public static String sourceBaseForDenoise(String fileName) {
+        return stripExtension(fileName);
+    }
+
+    /** Detection 输入 base：去扩展名并剥离上一步的 -denoised。 */
+    public static String sourceBaseForDetection(Path path) {
+        if (path == null || path.getFileName() == null) {
+            throw new IllegalArgumentException("Input path is required.");
+        }
+        return sourceBaseForDetection(path.getFileName().toString());
+    }
+
+    public static String sourceBaseForDetection(String fileName) {
+        return stripPreviousSuffix(fileName, DENOISED_SUFFIX);
+    }
+
+    /** Tracking 输入 base：去扩展名并剥离上一步的 -detection。 */
+    public static String sourceBaseForTracking(Path path) {
+        if (path == null || path.getFileName() == null) {
+            throw new IllegalArgumentException("Input path is required.");
+        }
+        return sourceBaseForTracking(path.getFileName().toString());
+    }
+
+    public static String sourceBaseForTracking(String fileName) {
+        return stripPreviousSuffix(fileName, DETECTION_SUFFIX);
+    }
+
     /** 模拟数据 TIFF 文件名。 */
     public static String simulationTiffName(String runId) {
         return runFile(runId, "data.tif");
     }
 
-    /** 模拟真值轨迹 CSV 文件名。 */
+    /** 模拟真值 CSV 文件名。 */
     public static String simulationCsvName(String runId) {
-        return runFile(runId, "trajectory.csv");
+        return runFile(runId, "groundtruth.csv");
+    }
+
+    /**
+     * 真值 CSV 文件名：SPTurbo run 用 {@code sim_<runId>_groundtruth.csv}，
+     * 其他数据源用 {@code <base>-groundtruth.csv}。
+     */
+    public static String truthCsvName(String base) {
+        String runId = runIdFromFileName(base);
+        return runId == null
+                ? requireBase(base) + "-groundtruth.csv"
+                : simulationCsvName(runId);
     }
 
     /** 去噪 TIFF 文件名。 */
-    public static String denoisedTiffName(String runId) {
-        return runFile(runId, "denoised.tif");
+    public static String denoisedTiffName(String base) {
+        return stepFileName(base, DENOISED_SUFFIX + ".tif");
     }
 
-    /** 检测点 CSV 文件名。 */
-    public static String spotsCsvName(String runId) {
-        return runFile(runId, "spots.csv");
+    /** 检测结果 CSV 文件名。 */
+    public static String detectionCsvName(String base) {
+        return stepFileName(base, DETECTION_SUFFIX + ".csv");
     }
 
     /** 追踪轨迹 CSV 文件名。 */
-    public static String tracksCsvName(String runId) {
-        return runFile(runId, "tracks.csv");
+    public static String tracksCsvName(String base) {
+        return stepFileName(base, "-tracks.csv");
     }
 
     /** 追踪指标 CSV 文件名。 */
-    public static String metricsCsvName(String runId) {
-        return runFile(runId, "metrics.csv");
+    public static String metricsCsvName(String base) {
+        return stepFileName(base, "-metrics.csv");
     }
 
     private static String runFile(String runId, String suffix) {
@@ -263,6 +313,30 @@ public final class SimulationOutputPaths {
             throw new IllegalArgumentException("Run ID is required.");
         }
         return "sim_" + runId.trim() + "_" + suffix;
+    }
+
+    private static String stripExtension(String fileName) {
+        String base = requireBase(fileName);
+        int dot = base.lastIndexOf('.');
+        return dot > 0 ? base.substring(0, dot) : base;
+    }
+
+    private static String stripPreviousSuffix(String fileName, String suffix) {
+        String base = stripExtension(fileName);
+        return base.endsWith(suffix)
+                ? base.substring(0, base.length() - suffix.length())
+                : base;
+    }
+
+    private static String stepFileName(String base, String suffix) {
+        return requireBase(base) + suffix;
+    }
+
+    private static String requireBase(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException("Source base is required.");
+        }
+        return value.trim();
     }
 
     private static boolean hasRunFiles(Path baseDirectory, String runId) {

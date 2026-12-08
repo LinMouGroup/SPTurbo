@@ -5,6 +5,7 @@ import com.spturbo.api.WorkingSet;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -12,6 +13,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
@@ -27,7 +29,7 @@ public class SPTFrame extends JFrame {
 
     private final WorkingSet workingSet = new WorkingSet();
     private final LogPanel logPanel = new LogPanel();
-    private final JLabel workingSetLabel = new JLabel();
+    private final JTextArea workingSetText = new JTextArea();
     private final Timer workingSetRefreshTimer;
 
     public SPTFrame() {
@@ -40,12 +42,13 @@ public class SPTFrame extends JFrame {
         tabs.addTab("Simulated Data",
                 new SimulatedDataPanel(workingSet, logPanel.logger(), logPanel));
         tabs.addTab("Denoise",
-                new DenoisePanel(workingSet, logPanel.logger()));
+                new DenoisePanel(workingSet, logPanel.logger(), logPanel));
         tabs.addTab("Detection",
-                new DetectionPanel(workingSet, logPanel.logger()));
+                new DetectionPanel(workingSet, logPanel.logger(), logPanel));
         tabs.addTab("Tracking",
                 new TrackingPanel(workingSet, logPanel.logger()));
-        tabs.addTab("Analysis", buildPlaceholder("Analysis", "后续版本"));
+        tabs.addTab("Analysis",
+                buildPlaceholder("Analysis", "Available in a future release."));
         tabs.addChangeListener(e -> refreshWorkingSet());
         add(tabs, BorderLayout.CENTER);
 
@@ -69,7 +72,16 @@ public class SPTFrame extends JFrame {
     private JPanel buildWorkingSetPanel() {
         JPanel panel = new JPanel(new BorderLayout(4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Working Set"));
-        workingSetLabel.setText(workingSet.describe());
+
+        workingSetText.setEditable(false);
+        workingSetText.setFocusable(false);
+        workingSetText.setLineWrap(true);
+        workingSetText.setWrapStyleWord(true);
+        workingSetText.setOpaque(false);
+        workingSetText.setBorder(null);
+        workingSetText.setRows(5);
+        workingSetText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        setWorkingSetText();
 
         JButton refreshButton = new JButton("Refresh");
         refreshButton.addActionListener(e -> {
@@ -80,7 +92,7 @@ public class SPTFrame extends JFrame {
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         buttonPanel.add(refreshButton);
 
-        panel.add(workingSetLabel, BorderLayout.CENTER);
+        panel.add(workingSetText, BorderLayout.CENTER);
         panel.add(buttonPanel, BorderLayout.EAST);
         return panel;
     }
@@ -93,9 +105,14 @@ public class SPTFrame extends JFrame {
     }
 
     private void refreshWorkingSet() {
-        String text = workingSet.describe();
-        if (!text.equals(workingSetLabel.getText())) {
-            workingSetLabel.setText(text);
+        setWorkingSetText();
+    }
+
+    private void setWorkingSetText() {
+        String text = String.join("\n", workingSet.describeLines());
+        if (!text.equals(workingSetText.getText())) {
+            workingSetText.setText(text);
+            workingSetText.setCaretPosition(0);
         }
     }
 }

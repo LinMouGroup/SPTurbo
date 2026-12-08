@@ -85,8 +85,20 @@ public final class SpotDetector {
         }
     }
 
+    /** 对图像栈逐帧执行检测和高斯拟合。 */
+    public static List<Spot> detect(ImagePlus input,
+                                    Method method,
+                                    double sigmaMin,
+                                    double sigmaMax,
+                                    int sigmaSteps,
+                                    double snrThreshold,
+                                    double nmsRadius) {
+        return detect(input, method, sigmaMin, sigmaMax, sigmaSteps,
+                snrThreshold, nmsRadius, FrameProgressSink.NO_OP);
+    }
+
     /**
-     * 对图像栈逐帧执行检测和高斯拟合。
+     * 对图像栈逐帧执行检测和高斯拟合，并逐帧发布进度。
      *
      * @param input        输入图像，不能为 null
      * @param method       LoG 或 DoG
@@ -95,6 +107,7 @@ public final class SpotDetector {
      * @param sigmaSteps   尺度数量，至少为 1
      * @param snrThreshold 检测响应信噪比阈值，必须大于 0
      * @param nmsRadius    非极大值抑制半径（像素），必须大于 0
+     * @param progress     逐帧进度回调，null 时忽略
      * @return 检测到的粒子列表，按帧号和响应排序
      */
     public static List<Spot> detect(ImagePlus input,
@@ -103,7 +116,8 @@ public final class SpotDetector {
                                     double sigmaMax,
                                     int sigmaSteps,
                                     double snrThreshold,
-                                    double nmsRadius) {
+                                    double nmsRadius,
+                                    FrameProgressSink progress) {
         if (input == null) {
             throw new IllegalArgumentException("Input image is null.");
         }
@@ -129,9 +143,12 @@ public final class SpotDetector {
         List<Spot> allSpots = new ArrayList<>();
         GaussianBlur blur = new GaussianBlur();
         double[] scales = buildScales(sigmaMin, sigmaMax, sigmaSteps);
+        FrameProgressSink sink = progress == null
+                ? FrameProgressSink.NO_OP : progress;
         int frames = input.getStack().getSize();
 
         for (int frame = 1; frame <= frames; frame++) {
+            sink.frame(frame, frames);
             FloatProcessor fp = input.getStack().getProcessor(frame)
                     .convertToFloatProcessor();
             int w = fp.getWidth();
@@ -173,7 +190,8 @@ public final class SpotDetector {
         return allSpots;
     }
 
-    private static double[] buildScales(double min, double max, int steps) {
+    /** 按等比级数生成检测尺度，供自动估计复用。 */
+    public static double[] buildScales(double min, double max, int steps) {
         double[] scales = new double[steps];
         if (steps == 1) {
             scales[0] = min;
@@ -186,7 +204,8 @@ public final class SpotDetector {
         return scales;
     }
 
-    private static float[] buildResponse(FloatProcessor fp,
+    /** 构建单一尺度下的 LoG 或 DoG 响应图，供自动估计复用。 */
+    public static float[] buildResponse(FloatProcessor fp,
                                          double sigma,
                                          Method method,
                                          GaussianBlur blur) {
@@ -222,13 +241,23 @@ public final class SpotDetector {
         return response;
     }
 
+    /** 对给定候选做 2D 高斯拟合，供 Auto Estimate 复用。 */
+    public static Spot fitGaussian(FloatProcessor fp,
+                                   double x, double y, double sigma,
+                                   double noise, double response,
+                                   int frame, String method) {
+        return fitGaussian(fp, new Candidate(x, y, sigma,
+                response / noise, response), noise, frame, method);
+    }
+
     private static FloatProcessor copyFloat(FloatProcessor fp) {
         float[] src = (float[]) fp.getPixels();
         return new FloatProcessor(fp.getWidth(), fp.getHeight(),
                 Arrays.copyOf(src, src.length), null);
     }
 
-    private static double estimateNoise(float[] pixels, int w, int h) {
+    /** 用水平相邻差的中位数估计高斯噪声，供自动估计复用。 */
+    public static double estimateNoise(float[] pixels, int w, int h) {
         int n = (w - 1) * h;
         if (n <= 0) {
             return 1.0;

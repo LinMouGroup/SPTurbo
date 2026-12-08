@@ -29,7 +29,7 @@ public final class TrajectoryExporter {
             List<double[][]> trueTrajs, List<double[][]> obsTrajs,
             double pixelSize) throws IOException {
         Path outputPath = Paths.get(System.getProperty("user.dir"),
-                "simulated_trajectory.csv");
+                "simulated_groundtruth.csv");
         saveCsv(particles, trueTrajs, obsTrajs, pixelSize, 0.0, outputPath);
     }
 

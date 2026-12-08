@@ -2,8 +2,10 @@ package com.spturbo.service;
 
 import com.spturbo.api.DenoiseConfig;
 import com.spturbo.api.DenoiseResult;
+import com.spturbo.api.ProgressSink;
 import com.spturbo.api.SptLogger;
 import com.spturbo.model.DenoiseProcessor;
+import com.spturbo.model.FrameProgressSink;
 import com.spturbo.model.SimulationOutputPaths;
 
 import ij.ImagePlus;
@@ -33,7 +35,16 @@ public final class DenoiseService {
                                     DenoiseConfig config,
                                     Path outputDir,
                                     SptLogger logger,
-                                    String runId) throws Exception {
+                                    String sourceBase) throws Exception {
+        return run(input, config, outputDir, logger, sourceBase, null);
+    }
+
+    public static DenoiseResult run(ImagePlus input,
+                                    DenoiseConfig config,
+                                    Path outputDir,
+                                    SptLogger logger,
+                                    String sourceBase,
+                                    ProgressSink sink) throws Exception {
         if (input == null) {
             throw new IllegalArgumentException("Input image is null.");
         }
@@ -44,40 +55,38 @@ public final class DenoiseService {
             throw new IllegalArgumentException("Output directory is null.");
         }
         SptLogger log = logger == null ? SptLogger.NO_OP : logger;
+        ProgressSink out = sink == null
+                ? (percent, message) -> log.log(message) : sink;
 
-        log.log("Denoise started: rollingBall=" + config.rollingBall
+        out.publish(0, "Denoise started: rollingBall=" + config.rollingBall
                 + " radius=" + config.radius
                 + " gaussian=" + config.gaussian
                 + " sigma=" + config.sigma);
 
+        FrameProgressSink frameSink = (frame, total) ->
+                out.publish(0, "Denoising image stack: frame " + frame
+                        + " of " + total);
         ImagePlus output = DenoiseProcessor.denoise(
                 input,
                 config.rollingBall,
                 config.radius,
-                config.lightBackground,
-                config.useParaboloid,
                 config.gaussian,
-                config.sigma);
+                config.sigma,
+                frameSink);
 
-        String fileName = runId == null || runId.trim().isEmpty()
-                ? "denoised_" + stripExtension(input.getTitle()) + ".tif"
-                : SimulationOutputPaths.denoisedTiffName(runId);
-        Path tiffPath = outputDir.resolve(fileName);
+        String base = sourceBase == null || sourceBase.trim().isEmpty()
+                ? SimulationOutputPaths.sourceBaseForDenoise(input.getTitle())
+                : SimulationOutputPaths.sourceBaseForDenoise(sourceBase);
+        Path tiffPath = outputDir.resolve(
+                SimulationOutputPaths.denoisedTiffName(base));
+        out.publish(0, "Saving denoised TIFF: " + tiffPath);
         if (!new FileSaver(output).saveAsTiff(tiffPath.toString())) {
             throw new IllegalStateException("Failed to save denoised TIFF: " + tiffPath);
         }
 
         String summary = "Denoise finished: " + output.getStack().getSize()
                 + " frame(s) → " + tiffPath;
-        log.log(summary);
+        out.publish(0, summary);
         return new DenoiseResult(output, tiffPath, summary);
-    }
-
-    private static String stripExtension(String title) {
-        int dot = title.lastIndexOf('.');
-        if (dot > 0) {
-            return title.substring(0, dot);
-        }
-        return title;
     }
 }

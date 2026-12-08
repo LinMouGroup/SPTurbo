@@ -7,6 +7,8 @@ import ij.ImagePlus;
 import ij.ImageStack;
 import ij.process.ShortProcessor;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Test;
@@ -74,6 +76,20 @@ public class SpotDetectorTest {
 
         assertEquals(1, spots.size());
         assertEquals(2, spots.get(0).frame);
+    }
+
+    @Test
+    public void frameProgressReportsEveryFrame() {
+        ImagePlus input = spotInSecondFrame(
+                32, 32, 16.0, 16.0, 1.5, 1500.0, 100.0);
+        List<String> events = new ArrayList<String>();
+        FrameProgressSink sink = (frame, total) ->
+                events.add(frame + " of " + total);
+
+        SpotDetector.detect(input, SpotDetector.Method.LOG,
+                0.8, 3.0, 6, 5.0, 3.0, sink);
+
+        assertEquals(Arrays.asList("1 of 2", "2 of 2"), events);
     }
 
     @Test(expected = IllegalArgumentException.class)

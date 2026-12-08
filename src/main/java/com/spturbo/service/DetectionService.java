@@ -2,7 +2,9 @@ package com.spturbo.service;
 
 import com.spturbo.api.DetectionConfig;
 import com.spturbo.api.DetectionResult;
+import com.spturbo.api.ProgressSink;
 import com.spturbo.api.SptLogger;
+import com.spturbo.model.FrameProgressSink;
 import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.SpotDetector;
 import com.spturbo.model.SpotDetector.Spot;
@@ -36,7 +38,16 @@ public final class DetectionService {
                                       DetectionConfig config,
                                       Path outputDir,
                                       SptLogger logger,
-                                      String runId) throws Exception {
+                                      String sourceBase) throws Exception {
+        return run(input, config, outputDir, logger, sourceBase, null);
+    }
+
+    public static DetectionResult run(ImagePlus input,
+                                      DetectionConfig config,
+                                      Path outputDir,
+                                      SptLogger logger,
+                                      String sourceBase,
+                                      ProgressSink sink) throws Exception {
         if (input == null) {
             throw new IllegalArgumentException("Input image is null.");
         }
@@ -47,13 +58,18 @@ public final class DetectionService {
             throw new IllegalArgumentException("Output directory is null.");
         }
         SptLogger log = logger == null ? SptLogger.NO_OP : logger;
+        ProgressSink out = sink == null
+                ? (percent, message) -> log.log(message) : sink;
 
-        log.log("Detection started: method=" + config.method.label()
+        out.publish(0, "Detection started: method=" + config.method.label()
                 + " sigma=" + config.sigmaMin + ".." + config.sigmaMax
                 + " steps=" + config.sigmaSteps
                 + " snr=" + config.snrThreshold
                 + " nms=" + config.nmsRadius);
 
+        FrameProgressSink frameSink = (frame, total) ->
+                out.publish(0, "Detecting spots: frame " + frame
+                        + " of " + total);
         List<Spot> spots = SpotDetector.detect(
                 input,
                 config.method,
@@ -61,12 +77,14 @@ public final class DetectionService {
                 config.sigmaMax,
                 config.sigmaSteps,
                 config.snrThreshold,
-                config.nmsRadius);
+                config.nmsRadius,
+                frameSink);
 
-        String fileName = runId == null || runId.trim().isEmpty()
-                ? "detected_spots.csv"
-                : SimulationOutputPaths.spotsCsvName(runId);
-        Path csvPath = outputDir.resolve(fileName);
+        String base = sourceBase == null || sourceBase.trim().isEmpty()
+                ? SimulationOutputPaths.sourceBaseForDetection(input.getTitle())
+                : SimulationOutputPaths.sourceBaseForDetection(sourceBase);
+        Path csvPath = outputDir.resolve(
+                SimulationOutputPaths.detectionCsvName(base));
         List<String> comments = Arrays.asList(
                 "SPTurbo " + TrackingCsv.VERSION,
                 "module=Detection",
@@ -76,11 +94,12 @@ public final class DetectionService {
                 "sigma_steps=" + config.sigmaSteps,
                 "snr_threshold=" + config.snrThreshold,
                 "nms_radius_px=" + config.nmsRadius);
+        out.publish(0, "Writing detection CSV: " + csvPath);
         TrackingCsv.writeSpots(csvPath, spots, comments);
 
         String summary = "Detection finished: " + spots.size()
                 + " spot(s) → " + csvPath;
-        log.log(summary);
+        out.publish(0, summary);
         return new DetectionResult(spots, csvPath, summary);
     }
 }

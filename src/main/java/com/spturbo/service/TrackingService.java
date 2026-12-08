@@ -35,7 +35,7 @@ public final class TrackingService {
     public static TrackingResult run(Path detectionCsv,
                                      TrackingConfig config,
                                      SptLogger logger,
-                                     String runId) throws Exception {
+                                     String sourceBase) throws Exception {
         if (detectionCsv == null) {
             throw new IllegalArgumentException("Detection CSV is null.");
         }
@@ -55,19 +55,18 @@ public final class TrackingService {
                 spots, config.method, config.maxDisplacement,
                 config.maxGap, config.minTrackLength);
 
+        String base = sourceBase == null || sourceBase.trim().isEmpty()
+                ? SimulationOutputPaths.sourceBaseForTracking(
+                        detectionCsv.getFileName().toString())
+                : SimulationOutputPaths.sourceBaseForTracking(sourceBase);
         Path dir = detectionCsv.toAbsolutePath().getParent();
-        boolean hasRunId = runId != null && !runId.trim().isEmpty();
-        Path truthPath = dir.resolve(hasRunId
-                ? SimulationOutputPaths.simulationCsvName(runId)
-                : "simulated_trajectory.csv");
+        Path truthPath = dir.resolve(SimulationOutputPaths.truthCsvName(base));
         TrackingMetrics metrics = TrackingMetrics.evaluate(result, truthPath);
 
-        Path tracksPath = dir.resolve(hasRunId
-                ? SimulationOutputPaths.tracksCsvName(runId)
-                : "tracked_trajectories.csv");
-        Path metricsPath = dir.resolve(hasRunId
-                ? SimulationOutputPaths.metricsCsvName(runId)
-                : "tracking_metrics.csv");
+        Path tracksPath = dir.resolve(
+                SimulationOutputPaths.tracksCsvName(base));
+        Path metricsPath = dir.resolve(
+                SimulationOutputPaths.metricsCsvName(base));
 
         List<String> comments = Arrays.asList(
                 "SPTurbo " + TrackingCsv.VERSION,

@@ -15,8 +15,8 @@ import java.util.Map;
 /**
  * Tracking CSV 读写工具。
  *
- * <p>读取 Detection 输出的 {@code detected_spots.csv}，
- * 写出 {@code tracked_trajectories.csv} 与 {@code tracking_metrics.csv}。</p>
+ * <p>读取 Detection 输出的 detection CSV（base-detection.csv），
+ * 写出 base-tracks.csv 与 base-metrics.csv。</p>
  *
  * @author SPTurbo 开发组
  * @since 1.5.0
@@ -66,6 +66,25 @@ public final class TrackingCsv {
             }
         }
         return spots;
+    }
+
+    /**
+     * 读取 Detection spots CSV，并还原为可重建 overlay 的检测点列表。
+     *
+     * @param path Detection spots CSV 路径，不能为 null
+     * @return 检测点列表；CSV 只有注释行时返回空列表
+     * @throws IOException 文件读取失败
+     */
+    public static List<SpotDetector.Spot> readDetectionSpots(Path path)
+            throws IOException {
+        List<TrackingSpot> spots = readSpots(path);
+        List<SpotDetector.Spot> result = new ArrayList<>(spots.size());
+        for (TrackingSpot spot : spots) {
+            result.add(new SpotDetector.Spot(spot.frame, spot.x, spot.y,
+                    spot.sigma, spot.amplitude, spot.background, spot.snr,
+                    spot.chi2, spot.response, spot.method));
+        }
+        return result;
     }
 
     public static void writeSpots(Path path,

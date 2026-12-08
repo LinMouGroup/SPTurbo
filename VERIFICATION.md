@@ -38,7 +38,7 @@
    - Tracking 必须把同一粒子在相邻帧连成一条轨迹；Hungarian/LAP 在简单冲突场景中必须优于贪心 NN；
    - max displacement 必须阻止超距离连接；max gap 只允许跨越指定数量的缺失帧（`maxGap=1` 跨 1 个缺失帧）；
    - 低于 min track length 的短轨迹必须被过滤，输出 track id 必须从 1 连续编号；
-   - 若存在 `simulated_trajectory.csv`，指标评估必须能匹配真值粒子并输出 RMSE / completeness / purity；
+   - 若输入 base 含 SPTurbo run ID 且同目录存在 `sim_<runId>_groundtruth.csv`，或非 run 数据存在 `<base>-groundtruth.csv`，指标评估必须能匹配真值粒子并输出 RMSE / completeness / purity；
    - 非法参数（无方法、非正半径 / sigma、null 输入、非法 sigma 范围、非正 max displacement、负 max gap）必须抛出 `IllegalArgumentException`；
    - `com.spturbo.api` 的 Config builder 必须在构建时拒绝非法参数，Service 不得重复散落校验；
    - 带 `#` 参数头的 CSV 必须能被 `TrackingCsv.readSpots()` 正确跳过注释并读回数据；
@@ -63,17 +63,25 @@
   - Denoise 必须在输入图像的副本上处理，**禁止原地修改**；
   - Denoise 必须逐帧处理整个 stack，禁止只处理第一帧；
   - Denoise 输入必须由面板内的 `Select File...` 按钮显式选择，**不得依赖 ImageJ 当前活动图像，也不得在插件启动时要求打开图片**；
-  - rolling ball 默认按荧光暗背景处理（`lightBackground=false`），亮背景需显式勾选；
+  - rolling ball 仅支持荧光暗背景输入，固定按 ImageJ `lightBackground=false`、传统 rolling ball 处理；亮背景图像必须先显式反相为暗背景后再处理，并人工确认结果；
   - Detection 输入必须由面板内的 `Select File...` 按钮显式选择，同 Denoise 一样不得依赖活动图像；
   - 高斯拟合使用 2D 对称模型，坐标单位为像素、frame 从 1 开始；NMS 半径是去重的工具参数，不是定位精度；
   - 定量拟合应在原始图或轻度背景扣除图上进行，不得在强去噪图上拟合；
-  - Tracking 输入必须由面板内的 `Select CSV...` 按钮显式选择 `detected_spots.csv`，不得依赖 ImageJ 当前活动图像；
+  - Tracking 输入必须由面板内的 `Select CSV...` 按钮显式选择 detection CSV（source-centric 命名为 `<base>-detection.csv`），不得依赖 ImageJ 当前活动图像；
   - Tracking V1 只允许 Hungarian/LAP 与 NN 两种 linker，Kalman / HMM 属于后续增强，不得在未验证前静默启用；
   - `maxGap` 表示允许跨越的缺失帧数，不是帧号差；`maxGap=1` 表示可跨过 1 个没有检测的帧；
   - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`；
   - GUI 启动时不自动读取活动图像；`WorkingSet` 中的上一步结果必须由用户点击 `Use ... Output` 显式选用；
-  - 所有长任务必须通过 `TaskRunner`（SwingWorker）在后台执行，不得阻塞 EDT；可耗时超过数秒的任务必须通过 `ProgressSink` 发布分阶段进度，并在 `LogPanel` 以滚动文字显示；图像栈渲染阶段必须**每帧**输出 `frame N of M` 形式的进度；
+  - Working Set 状态必须逐行显示，每个字段一行；长文件名必须自动换行，不得用单行分隔符拼接导致溢出；
+  - Detection / Denoise / Tracking 的输入文件名必须完整显示并自动换行，不得用省略号截断；
+  - 任何 GUI 改动后，主要操作按钮必须在默认窗口尺寸下可达，不得要求用户先手动拉伸窗口；主内容区必须使用 `JScrollPane` 或固定底栏保证按钮不遮挡，并由 `GuiLayoutTest` 做结构自检；
+  - GUI 所有用户可见文本（标签、按钮、菜单、Tab、提示、日志、对话框标题与错误信息）必须使用英文；中文只允许出现在源码注释和项目文档中，不得出现在运行时界面；
+  - 所有长任务必须通过 `TaskRunner`（SwingWorker）在后台执行，不得阻塞 EDT；可耗时超过数秒的任务必须通过 `ProgressSink` 发布分阶段进度，并在 `LogPanel` 以滚动文字显示；图像栈处理阶段必须**每帧**输出进度；
+  - 进度文本统一采用 `<动作>: frame N of M`（帧号 / 总帧数），**不得使用百分比数字**；Simulated Data、Denoise、Detection 以及后续新增的任何 tab / 长任务都必须遵从同一格式；
+  - `TaskRunner` 不得输出 `Task started.` / `Task finished.` 等通用起止日志；每个任务必须由 service / panel 输出带模块名与结果的具体起止信息，避免同一事件重复记录；
+  - 所有错误日志必须带模块名，格式为 `ERROR: <模块名>: <原因>`；`TaskRunner` 的异常路径与各面板的校验失败日志都必须遵守，确保共享 `LogPanel` 中能定位来源；
   - GUI 只做参数收集与结果展示；算法调度、CSV 写出与日志必须由 `service` 层完成。
+  - Detection 的 `Auto Estimate` 只根据当前显式选择的输入图像给出 5 个数值参数的推荐值；必须采用高置信候选 + 高斯拟合质量筛选 + 背景响应分布的两层策略，`SNR Threshold` 不得低于 `5.0`；可信亮点不足或背景无法分离时必须保留原参数并写日志；不得自动启动 Detection、不得修改 `Method`。
 - 任何改动若与上述规则冲突，视为破坏验证约定，必须先在本文档与对应测试上达成一致。
 
 ---
@@ -101,17 +109,20 @@
   （静止闭式解、定向漂移闭式解、布朗增量闭式方差、FPS→dt 换算、固定 D 工厂、全部模型 `double[2][frames]` 与有限值不变式）。
 - `src/test/java/com/spturbo/model/TrajectoryExporterTest.java`：轨迹 CSV IO 自验证
   （ASCII `um` / `um^2/s` 参数注释、µm/nm 参数与数据往返、写失败传播、非法像素尺寸与负定位误差拒绝）。
-- `src/test/java/com/spturbo/model/SimulationOutputPathsTest.java`：按日结果目录与 run 文件命名自验证
-  （Windows 注册表桌面解析、XDG 本地化桌面解析、环境变量展开、桌面相对路径存取、`SPTurbo_results_yyyyMMdd` 命名、旧目录与旧日期目录迁移、run ID、统一文件名、重名避让、非法参数拒绝）。
+- `src/test/java/com/spturbo/model/SimulationOutputPathsTest.java`：按日结果目录与文件命名自验证
+  （Windows 注册表桌面解析、XDG 本地化桌面解析、环境变量展开、桌面相对路径存取、`SPTurbo_results_yyyyMMdd` 命名、旧目录与旧日期目录迁移、run ID、模拟文件名、source base 后缀剥离、下游后缀文件名、真值文件名、重名避让、非法参数拒绝）。
 - `src/test/java/com/spturbo/model/ImageGeneratorTest.java`：图像栈生成与逐帧进度回调自验证。
 - `src/test/java/com/spturbo/model/SpotDetectorTest.java`：检测核心自验证
   （LoG / DoG 亚像素中心与 sigma、NMS 分离、均匀背景零检测、帧号从 1 开始、参数校验）。
+- `src/test/java/com/spturbo/model/DetectionAutoEstimatorTest.java`：Auto Estimate 合成数据自验证
+  （高置信拟合点 sigma 范围、steps / SNR / NMS 保守推荐值、含噪声背景不误降阈值、均匀背景与亮点不足返回无估计、背景 null 分布尾部阈值）。
 - `src/test/java/com/spturbo/model/TrackingProcessorTest.java`：帧间关联自验证
   （Hungarian 优于贪心 NN、两粒子连续关联、gap closing、max displacement、min track length、参数校验）。
 - `src/test/java/com/spturbo/model/TrackingCsvTest.java`：CSV IO 自验证（检测点读取、轨迹写出、指标写出）。
 - `src/test/java/com/spturbo/model/TrackingMetricsTest.java`：真值指标自验证（matched tracks、RMSE、completeness、purity）。
-- `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 路径/run ID 状态自验证。
-- `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过、TrackingService 集成与扁平 run 文件名自验证。
+- `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 路径 / run ID / 逐行状态显示自验证。
+- `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，Simulated Data 保留滚动区与 SIMULATE 按钮。
+- `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过、Denoise/Detection/Tracking Service 集成与 source-centric 文件名自验证。
 - 运行方式：`mvn test`（JUnit 4 + surefire）。
 
 ---
@@ -139,7 +150,7 @@
 | Service 编排（`com.spturbo.service`） | **强制** | 输出文件存在、CSV 参数头、关键日志摘要断言 |
 | IO（`TrajectoryExporter`、`ImageGenerator` + `FileSaver`、`TrackingCsv`） | **强制** | 往返测试（写 → 读 → 断言一致）、边界 / 帧数用例 |
 | 含非平凡计算的任何新方法 | **强制** | 抽成纯函数 + 合成数据单测 |
-| 渲染 / UI（`SPTFrame`、各 `*Panel`、`LogPanel`、`TaskRunner`、`RoiEnabler`） | **豁免单测** | 靠人眼验收；但计算不得与渲染耦合——凡涉及计算的部分须抽成可测纯函数 |
+| 渲染 / UI（`SPTFrame`、各 `*Panel`、`LogPanel`、`TaskRunner`、`RoiEnabler`） | **视觉豁免，结构自检强制** | 视觉靠人眼验收；计算须抽成可测纯函数；`GuiLayoutTest` 必须验证主要按钮位于 `JScrollPane` 或固定底栏 |
 | 纯格式化 / 样板（getter、日志包装） | **豁免** | 不强制 |
 
 > 强度成比例：小 helper 一个 5 行测试很便宜；强行给按钮回调、纯格式代码写测试是浪费。

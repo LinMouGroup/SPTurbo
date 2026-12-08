@@ -2,8 +2,10 @@ package com.spturbo.gui;
 
 import com.spturbo.api.DenoiseConfig;
 import com.spturbo.api.DenoiseResult;
+import com.spturbo.api.ProgressHandle;
 import com.spturbo.api.SptLogger;
 import com.spturbo.api.WorkingSet;
+import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.service.DenoiseService;
 
 import ij.ImagePlus;
@@ -11,6 +13,7 @@ import ij.io.Opener;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.GridLayout;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -20,10 +23,11 @@ import javax.swing.BoxLayout;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.border.EmptyBorder;
 
@@ -37,16 +41,14 @@ public class DenoisePanel extends JPanel {
 
     private final WorkingSet workingSet;
     private final SptLogger logger;
+    private final ProgressHandle progress;
 
     private Path inputPath;
     private ImagePlus inputImage;
 
-    private JLabel sourceLabel;
-    private JComboBox<String> presetCombo;
+    private JTextArea sourceLabel;
     private JCheckBox rollingBallCheck;
     private JTextField radiusField;
-    private JCheckBox lightBackgroundCheck;
-    private JCheckBox paraboloidCheck;
     private JCheckBox gaussianCheck;
     private JTextField sigmaField;
 
@@ -55,8 +57,14 @@ public class DenoisePanel extends JPanel {
     }
 
     public DenoisePanel(WorkingSet workingSet, SptLogger logger) {
+        this(workingSet, logger, null);
+    }
+
+    public DenoisePanel(WorkingSet workingSet, SptLogger logger,
+                        ProgressHandle progress) {
         this.workingSet = workingSet == null ? new WorkingSet() : workingSet;
         this.logger = logger == null ? SptLogger.NO_OP : logger;
+        this.progress = progress;
         buildUi();
     }
 
@@ -70,8 +78,6 @@ public class DenoisePanel extends JPanel {
 
         mainPanel.add(buildSourcePanel());
         mainPanel.add(Box.createVerticalStrut(6));
-        mainPanel.add(buildPresetPanel());
-        mainPanel.add(Box.createVerticalStrut(6));
         mainPanel.add(buildRollingBallPanel());
         mainPanel.add(Box.createVerticalStrut(6));
         mainPanel.add(buildGaussianPanel());
@@ -83,14 +89,20 @@ public class DenoisePanel extends JPanel {
         buttonPanel.add(denoiseButton);
         mainPanel.add(buttonPanel);
 
-        add(mainPanel, BorderLayout.CENTER);
+        JScrollPane scrollPane = new JScrollPane(mainPanel);
+        scrollPane.setBorder(null);
+        scrollPane.setHorizontalScrollBarPolicy(
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollPane.setVerticalScrollBarPolicy(
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        add(scrollPane, BorderLayout.CENTER);
     }
 
     private JPanel buildSourcePanel() {
         JPanel panel = new JPanel(new BorderLayout(4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Input Image"));
 
-        sourceLabel = new JLabel("No file selected");
+        sourceLabel = createSourceLabel();
 
         JButton selectButton = new JButton("Select File...");
         selectButton.addActionListener(e -> selectFile());
@@ -107,33 +119,17 @@ public class DenoisePanel extends JPanel {
         return panel;
     }
 
-    private JPanel buildPresetPanel() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        panel.setBorder(BorderFactory.createTitledBorder("Preset"));
-        presetCombo = new JComboBox<>(new String[]{
-                "Default", "Light Denoise", "Strong Denoise"});
-        presetCombo.addActionListener(e -> applyPreset());
-        panel.add(presetCombo);
-        return panel;
-    }
-
     private JPanel buildRollingBallPanel() {
         JPanel panel = new JPanel(new GridLayout(0, 2, 4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Rolling Ball Background"));
 
         rollingBallCheck = new JCheckBox("Enable", true);
         radiusField = new JTextField("50");
-        lightBackgroundCheck = new JCheckBox("Light background", false);
-        paraboloidCheck = new JCheckBox("Sliding paraboloid", false);
 
         panel.add(rollingBallCheck);
         panel.add(new JLabel(""));
         panel.add(new JLabel("Radius (px)"));
         panel.add(radiusField);
-        panel.add(new JLabel("Light background"));
-        panel.add(lightBackgroundCheck);
-        panel.add(new JLabel("Use paraboloid"));
-        panel.add(paraboloidCheck);
         return panel;
     }
 
@@ -151,29 +147,9 @@ public class DenoisePanel extends JPanel {
         return panel;
     }
 
-    private void applyPreset() {
-        String preset = String.valueOf(presetCombo.getSelectedItem());
-        if ("Light Denoise".equals(preset)) {
-            rollingBallCheck.setSelected(true);
-            radiusField.setText("20");
-            gaussianCheck.setSelected(true);
-            sigmaField.setText("0.6");
-        } else if ("Strong Denoise".equals(preset)) {
-            rollingBallCheck.setSelected(true);
-            radiusField.setText("80");
-            gaussianCheck.setSelected(true);
-            sigmaField.setText("1.5");
-        } else {
-            rollingBallCheck.setSelected(true);
-            radiusField.setText("50");
-            gaussianCheck.setSelected(true);
-            sigmaField.setText("1.0");
-        }
-        logger.log("Denoise preset: " + preset);
-    }
-
     private void selectFile() {
-        JFileChooser chooser = new JFileChooser();
+        JFileChooser chooser = new JFileChooser(
+                SimulationOutputPaths.resolveDesktopDirectory().toFile());
         chooser.setDialogTitle("Select image file");
         int result = chooser.showOpenDialog(this);
         if (result != JFileChooser.APPROVE_OPTION) {
@@ -182,7 +158,7 @@ public class DenoisePanel extends JPanel {
         Path path = chooser.getSelectedFile().toPath().toAbsolutePath();
         ImagePlus opened = new Opener().openImage(path.toString());
         if (opened == null) {
-            logger.log("ERROR: Could not open " + path);
+            logger.log("ERROR: Denoise: Could not open " + path);
             return;
         }
         setInput(path, opened);
@@ -196,7 +172,7 @@ public class DenoisePanel extends JPanel {
         }
         ImagePlus opened = new Opener().openImage(path.toString());
         if (opened == null) {
-            logger.log("ERROR: Could not open " + path);
+            logger.log("ERROR: Denoise: Could not open " + path);
             return;
         }
         setInput(path, opened);
@@ -205,7 +181,7 @@ public class DenoisePanel extends JPanel {
     private void setInput(Path path, ImagePlus image) {
         this.inputPath = path;
         this.inputImage = image;
-        sourceLabel.setText(describe(image));
+        setSourceText(describe(image));
         logger.log("Denoise input: " + path);
     }
 
@@ -220,26 +196,27 @@ public class DenoisePanel extends JPanel {
             config = DenoiseConfig.builder()
                     .rollingBall(rollingBallCheck.isSelected())
                     .radius(Double.parseDouble(radiusField.getText().trim()))
-                    .lightBackground(lightBackgroundCheck.isSelected())
-                    .useParaboloid(paraboloidCheck.isSelected())
                     .gaussian(gaussianCheck.isSelected())
                     .sigma(Double.parseDouble(sigmaField.getText().trim()))
                     .build();
         } catch (NumberFormatException ex) {
-            logger.log("ERROR: Invalid numeric parameter.");
+            logger.log("ERROR: Denoise: Invalid numeric parameter.");
             return;
         } catch (IllegalArgumentException ex) {
-            logger.log("ERROR: " + ex.getMessage());
+            logger.log("ERROR: Denoise: " + ex.getMessage());
             return;
         }
 
         final Path outputDir = inputPath == null
                 ? Paths.get(System.getProperty("user.dir"))
                 : inputPath.getParent();
+        final Path sourcePath = inputPath == null
+                ? Paths.get(inputImage.getTitle())
+                : inputPath;
 
-        TaskRunner.run(this, button, logger,
-                () -> DenoiseService.run(inputImage, config, outputDir, logger,
-                        workingSet.runId()),
+        TaskRunner.run(this, button, logger, "Denoise", progress,
+                sink -> DenoiseService.run(inputImage, config, outputDir, logger,
+                        SimulationOutputPaths.sourceBaseForDenoise(sourcePath), sink),
                 result -> onFinished(result));
     }
 
@@ -250,11 +227,25 @@ public class DenoisePanel extends JPanel {
                 + result.outputPath);
     }
 
+    private static JTextArea createSourceLabel() {
+        JTextArea area = new JTextArea("No file selected");
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(false);
+        area.setOpaque(false);
+        area.setBorder(null);
+        area.setRows(2);
+        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        return area;
+    }
+
+    private void setSourceText(String text) {
+        sourceLabel.setText(text);
+        sourceLabel.setCaretPosition(0);
+    }
+
     private String describe(ImagePlus imp) {
-        String title = imp.getTitle();
-        if (title.length() > 24) {
-            title = title.substring(0, 21) + "...";
-        }
-        return title + "  [" + imp.getStack().getSize() + " frames]";
+        return imp.getTitle() + "  [" + imp.getStack().getSize() + " frames]";
     }
 }

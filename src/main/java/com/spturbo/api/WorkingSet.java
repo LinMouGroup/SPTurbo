@@ -1,6 +1,10 @@
 package com.spturbo.api;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * 显式工作流状态：保存各模块结果路径，供下一步按钮显式选用。
@@ -84,6 +88,22 @@ public final class WorkingSet {
                 + " | Denoised: " + name(denoisedTiff)
                 + " | Spots: " + name(detectedSpots)
                 + " | Tracks: " + name(tracksCsv);
+    }
+
+    /** 返回逐行 Working Set 状态，供 GUI 多行显示。 */
+    public synchronized List<String> describeLines() {
+        List<String> lines = new ArrayList<String>();
+        lines.add(line("Run:",
+                runId == null || runId.trim().isEmpty() ? "-" : runId));
+        lines.add(line("Simulated:", name(simulatedTiff)));
+        lines.add(line("Denoised:", name(denoisedTiff)));
+        lines.add(line("Spots:", name(detectedSpots)));
+        lines.add(line("Tracks:", name(tracksCsv)));
+        return Collections.unmodifiableList(lines);
+    }
+
+    private static String line(String label, String value) {
+        return String.format(Locale.US, "%-10s %s", label, value);
     }
 
     private static String name(Path path) {

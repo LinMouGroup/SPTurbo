@@ -231,7 +231,7 @@ public class SimulatedDataPanel extends JPanel {
      * 5. 渲染 TIFF → 导出 CSV
      */
     private void applySimulation() {
-        TaskRunner.run(this, simulateButton, logger, progress,
+        TaskRunner.run(this, simulateButton, logger, "Simulated Data", progress,
                 this::generateSimulatedDataCore,
                 summary -> JOptionPane.showMessageDialog(this, summary,
                         "Done", JOptionPane.INFORMATION_MESSAGE));

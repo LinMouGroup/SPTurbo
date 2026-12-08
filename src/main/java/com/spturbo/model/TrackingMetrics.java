@@ -16,7 +16,8 @@ import java.util.TreeMap;
  * Tracking V1 评估指标。
  *
  * <p>基础指标不需要真值；若提供 Simulated Data 生成的
- * {@code simulated_trajectory.csv}，则额外计算 matched tracks、RMSE、
+ * {@code sim_RUNID_groundtruth.csv}，或 source-centric 真值文件
+ * {@code base-groundtruth.csv}，则额外计算 matched tracks、RMSE、
  * completeness 和 purity。</p>
  *
  * @author SPTurbo 开发组

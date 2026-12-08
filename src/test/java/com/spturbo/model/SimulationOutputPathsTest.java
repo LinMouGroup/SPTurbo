@@ -144,32 +144,67 @@ public class SimulationOutputPathsTest {
     }
 
     @Test
-    public void allRunFilesShareOneRunId() {
+    public void simulationFilesUseRunIdAndDownstreamUsesSourceBase() {
         String id = "20261203_142017";
+        String base = "sim_20261203_142017_data";
 
         assertEquals("sim_20261203_142017_data.tif",
                 SimulationOutputPaths.simulationTiffName(id));
-        assertEquals("sim_20261203_142017_trajectory.csv",
+        assertEquals("sim_20261203_142017_groundtruth.csv",
                 SimulationOutputPaths.simulationCsvName(id));
-        assertEquals("sim_20261203_142017_denoised.tif",
-                SimulationOutputPaths.denoisedTiffName(id));
-        assertEquals("sim_20261203_142017_spots.csv",
-                SimulationOutputPaths.spotsCsvName(id));
-        assertEquals("sim_20261203_142017_tracks.csv",
-                SimulationOutputPaths.tracksCsvName(id));
-        assertEquals("sim_20261203_142017_metrics.csv",
-                SimulationOutputPaths.metricsCsvName(id));
+        assertEquals("sim_20261203_142017_data-denoised.tif",
+                SimulationOutputPaths.denoisedTiffName(base));
+        assertEquals("sim_20261203_142017_data-detection.csv",
+                SimulationOutputPaths.detectionCsvName(base));
+        assertEquals("sim_20261203_142017_data-tracks.csv",
+                SimulationOutputPaths.tracksCsvName(base));
+        assertEquals("sim_20261203_142017_data-metrics.csv",
+                SimulationOutputPaths.metricsCsvName(base));
+    }
+
+    @Test
+    public void sourceBaseStripsOnlyPreviousStepSuffix() {
+        assertEquals("sim_20261203_142017_data",
+                SimulationOutputPaths.sourceBaseForDenoise(
+                        Paths.get("sim_20261203_142017_data.tif")));
+        assertEquals("sim_20261203_142017_data-denoised",
+                SimulationOutputPaths.sourceBaseForDenoise(
+                        Paths.get("sim_20261203_142017_data-denoised.tif")));
+        assertEquals("sim_20261203_142017_data",
+                SimulationOutputPaths.sourceBaseForDetection(
+                        Paths.get("sim_20261203_142017_data-denoised.tif")));
+        assertEquals("sim_20261203_142017_data-detection",
+                SimulationOutputPaths.sourceBaseForDetection(
+                        Paths.get("sim_20261203_142017_data-detection.csv")));
+        assertEquals("sim_20261203_142017_data",
+                SimulationOutputPaths.sourceBaseForTracking(
+                        Paths.get("sim_20261203_142017_data-detection.csv")));
+        assertEquals("cell_stack",
+                SimulationOutputPaths.sourceBaseForTracking(
+                        Paths.get("cell_stack-detection.csv")));
+        assertEquals("cell_stack-tracks",
+                SimulationOutputPaths.sourceBaseForTracking(
+                        Paths.get("cell_stack-tracks.csv")));
+    }
+
+    @Test
+    public void truthCsvNameUsesRunIdWhenAvailable() {
+        assertEquals("sim_20261203_142017_groundtruth.csv",
+                SimulationOutputPaths.truthCsvName(
+                        "sim_20261203_142017_data"));
+        assertEquals("cell_stack-groundtruth.csv",
+                SimulationOutputPaths.truthCsvName("cell_stack"));
     }
 
     @Test
     public void runIdCanBeParsedFromFileName() {
         assertEquals("20261203_142017",
                 SimulationOutputPaths.runIdFromFileName(
-                        "sim_20261203_142017_spots.csv"));
+                        "sim_20261203_142017_data-detection.csv"));
         assertEquals("20261203_142017-2",
                 SimulationOutputPaths.runIdFromFileName(
-                        "sim_20261203_142017-2_tracks.csv"));
-        assertNull(SimulationOutputPaths.runIdFromFileName("detected_spots.csv"));
+                        "sim_20261203_142017-2_data-tracks.csv"));
+        assertNull(SimulationOutputPaths.runIdFromFileName("cell_stack.csv"));
     }
 
     @Test(expected = IllegalArgumentException.class)

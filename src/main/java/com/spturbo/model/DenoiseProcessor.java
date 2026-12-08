@@ -24,25 +24,33 @@ public final class DenoiseProcessor {
     private DenoiseProcessor() {
     }
 
+    /** 对图像的每一帧依次执行背景扣除和高斯平滑。 */
+    public static ImagePlus denoise(ImagePlus source,
+                                    boolean rollingBall,
+                                    double radius,
+                                    boolean gaussian,
+                                    double sigma) {
+        return denoise(source, rollingBall, radius, gaussian, sigma,
+                FrameProgressSink.NO_OP);
+    }
+
     /**
-     * 对图像的每一帧依次执行背景扣除和高斯平滑。
+     * 对图像的每一帧依次执行背景扣除和高斯平滑，并逐帧发布进度。
      *
-     * @param source          输入图像，不能为 null
-     * @param rollingBall     是否启用 rolling ball 背景扣除
-     * @param radius          rolling ball 半径，启用时必须大于 0
-     * @param lightBackground 是否为亮背景荧光图
-     * @param useParaboloid   是否用 sliding paraboloid 代替 rolling ball
-     * @param gaussian        是否启用 Gaussian blur
-     * @param sigma           Gaussian blur 标准差，启用时必须大于 0
+     * @param source      输入图像，不能为 null
+     * @param rollingBall 是否启用 rolling ball 背景扣除
+     * @param radius      rolling ball 半径，启用时必须大于 0
+     * @param gaussian    是否启用 Gaussian blur
+     * @param sigma       Gaussian blur 标准差，启用时必须大于 0
+     * @param progress    逐帧进度回调，null 时忽略
      * @return 去噪后的新图像
      */
     public static ImagePlus denoise(ImagePlus source,
                                     boolean rollingBall,
                                     double radius,
-                                    boolean lightBackground,
-                                    boolean useParaboloid,
                                     boolean gaussian,
-                                    double sigma) {
+                                    double sigma,
+                                    FrameProgressSink progress) {
         if (source == null) {
             throw new IllegalArgumentException("Input image is null.");
         }
@@ -60,19 +68,23 @@ public final class DenoiseProcessor {
         ImageStack stack = result.getStack();
         BackgroundSubtracter backgroundSubtracter = new BackgroundSubtracter();
         GaussianBlur gaussianBlur = new GaussianBlur();
+        FrameProgressSink sink = progress == null
+                ? FrameProgressSink.NO_OP : progress;
+        int total = stack.getSize();
 
-        for (int slice = 1; slice <= stack.getSize(); slice++) {
+        for (int slice = 1; slice <= total; slice++) {
             ImageProcessor ip = stack.getProcessor(slice);
 
             if (rollingBall) {
                 backgroundSubtracter.rollingBallBackground(
-                        ip, radius, false, lightBackground, useParaboloid, false, true);
+                        ip, radius, false, false, false, false, true);
             }
             if (gaussian) {
                 gaussianBlur.blurGaussian(ip, sigma);
             }
 
             stack.setProcessor(ip, slice);
+            sink.frame(slice, total);
         }
 
         result.setTitle(source.getTitle() + " Denoised");

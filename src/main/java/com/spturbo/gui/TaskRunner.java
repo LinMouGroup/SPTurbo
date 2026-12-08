@@ -27,10 +27,10 @@ public final class TaskRunner {
     public static <T> void run(Component parent,
                                JButton button,
                                SptLogger logger,
+                               String module,
                                Callable<T> task,
                                Callback<T> callback) {
         button.setEnabled(false);
-        logger.log("Task started.");
 
         new SwingWorker<T, Void>() {
             @Override
@@ -46,12 +46,11 @@ public final class TaskRunner {
                     if (callback != null) {
                         callback.onSuccess(value);
                     }
-                    logger.log("Task finished.");
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
-                    handleError(parent, logger, null, ex);
+                    handleError(parent, logger, null, module, ex);
                 } catch (ExecutionException ex) {
-                    handleError(parent, logger, null,
+                    handleError(parent, logger, null, module,
                             ex.getCause() == null ? ex : ex.getCause());
                 }
             }
@@ -61,15 +60,11 @@ public final class TaskRunner {
     public static <T> void run(Component parent,
                                JButton button,
                                SptLogger logger,
+                               String module,
                                ProgressHandle progress,
                                ProgressTask<T> task,
                                Callback<T> callback) {
         button.setEnabled(false);
-        if (progress != null) {
-            progress.begin("Task started.");
-        } else {
-            logger.log("Task started.");
-        }
 
         new SwingWorker<T, ProgressUpdate>() {
             @Override
@@ -98,16 +93,11 @@ public final class TaskRunner {
                     if (callback != null) {
                         callback.onSuccess(value);
                     }
-                    if (progress != null) {
-                        progress.finish("Task finished.");
-                    } else {
-                        logger.log("Task finished.");
-                    }
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
-                    handleError(parent, logger, progress, ex);
+                    handleError(parent, logger, progress, module, ex);
                 } catch (ExecutionException ex) {
-                    handleError(parent, logger, progress,
+                    handleError(parent, logger, progress, module,
                             ex.getCause() == null ? ex : ex.getCause());
                 }
             }
@@ -115,15 +105,22 @@ public final class TaskRunner {
     }
 
     private static void handleError(Component parent, SptLogger logger,
-                                    ProgressHandle progress, Throwable error) {
-        String message = error.getClass().getSimpleName() + ": "
-                + error.getMessage();
+                                    ProgressHandle progress, String module,
+                                    Throwable error) {
+        String message = formatError(module, error);
         logger.log("ERROR: " + message);
         if (progress != null) {
             progress.fail(message);
         }
-        JOptionPane.showMessageDialog(parent, message, "Error",
+        JOptionPane.showMessageDialog(parent, message, module + " Error",
                 JOptionPane.ERROR_MESSAGE);
+    }
+
+    static String formatError(String module, Throwable error) {
+        String name = module == null || module.trim().isEmpty()
+                ? "Task" : module.trim();
+        return name + ": " + error.getClass().getSimpleName() + ": "
+                + error.getMessage();
     }
 
     /** 成功回调。 */

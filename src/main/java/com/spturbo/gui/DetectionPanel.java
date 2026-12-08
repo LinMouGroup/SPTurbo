@@ -2,20 +2,27 @@ package com.spturbo.gui;
 
 import com.spturbo.api.DetectionConfig;
 import com.spturbo.api.DetectionResult;
+import com.spturbo.api.ProgressHandle;
 import com.spturbo.api.SptLogger;
 import com.spturbo.api.WorkingSet;
+import com.spturbo.model.DetectionAutoEstimator;
+import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.SpotDetector.Method;
 import com.spturbo.model.SpotDetector.Spot;
+import com.spturbo.model.TrackingCsv;
 import com.spturbo.service.DetectionService;
 
 import ij.ImagePlus;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.GridLayout;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Locale;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -25,6 +32,8 @@ import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.border.EmptyBorder;
 
@@ -38,11 +47,12 @@ public class DetectionPanel extends JPanel {
 
     private final WorkingSet workingSet;
     private final SptLogger logger;
+    private final ProgressHandle progress;
 
     private Path inputPath;
     private ImagePlus inputImage;
 
-    private JLabel sourceLabel;
+    private JTextArea sourceLabel;
     private JComboBox<String> presetCombo;
     private JComboBox<String> methodCombo;
     private JTextField sigmaMinField;
@@ -56,8 +66,14 @@ public class DetectionPanel extends JPanel {
     }
 
     public DetectionPanel(WorkingSet workingSet, SptLogger logger) {
+        this(workingSet, logger, null);
+    }
+
+    public DetectionPanel(WorkingSet workingSet, SptLogger logger,
+                          ProgressHandle progress) {
         this.workingSet = workingSet == null ? new WorkingSet() : workingSet;
         this.logger = logger == null ? SptLogger.NO_OP : logger;
+        this.progress = progress;
         buildUi();
     }
 
@@ -76,20 +92,29 @@ public class DetectionPanel extends JPanel {
         mainPanel.add(buildDetectorPanel());
         mainPanel.add(Box.createVerticalStrut(6));
 
+        JButton showOverlayButton = new JButton("Re-show Overlay");
+        showOverlayButton.addActionListener(e -> reshowOverlay(showOverlayButton));
         JButton detectButton = new JButton("DETECT");
         detectButton.addActionListener(e -> applyDetection(detectButton));
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(detectButton);
+        buttonPanel.add(showOverlayButton);
         mainPanel.add(buttonPanel);
 
-        add(mainPanel, BorderLayout.CENTER);
+        JScrollPane scrollPane = new JScrollPane(mainPanel);
+        scrollPane.setBorder(null);
+        scrollPane.setHorizontalScrollBarPolicy(
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollPane.setVerticalScrollBarPolicy(
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        add(scrollPane, BorderLayout.CENTER);
     }
 
     private JPanel buildSourcePanel() {
         JPanel panel = new JPanel(new BorderLayout(4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Input Image"));
 
-        sourceLabel = new JLabel("No file selected");
+        sourceLabel = createSourceLabel();
         JButton selectButton = new JButton("Select File...");
         selectButton.addActionListener(e -> selectFile());
         JButton useDenoisedButton = new JButton("Use Denoise Output");
@@ -107,11 +132,15 @@ public class DetectionPanel extends JPanel {
 
     private JPanel buildPresetPanel() {
         JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        panel.setBorder(BorderFactory.createTitledBorder("Preset"));
+        panel.setBorder(BorderFactory.createTitledBorder("Parameter Setup"));
         presetCombo = new JComboBox<>(new String[]{
                 "Normal", "Low SNR", "High Density"});
         presetCombo.addActionListener(e -> applyPreset());
         panel.add(presetCombo);
+        panel.add(Box.createHorizontalStrut(8));
+        JButton autoEstimateButton = new JButton("Auto Estimate");
+        autoEstimateButton.addActionListener(e -> autoEstimate(autoEstimateButton));
+        panel.add(autoEstimateButton);
         return panel;
     }
 
@@ -160,7 +189,8 @@ public class DetectionPanel extends JPanel {
     }
 
     private void selectFile() {
-        JFileChooser chooser = new JFileChooser();
+        JFileChooser chooser = new JFileChooser(
+                SimulationOutputPaths.resolveDesktopDirectory().toFile());
         chooser.setDialogTitle("Select image file");
         int result = chooser.showOpenDialog(this);
         if (result != JFileChooser.APPROVE_OPTION) {
@@ -169,7 +199,7 @@ public class DetectionPanel extends JPanel {
         Path path = chooser.getSelectedFile().toPath().toAbsolutePath();
         ImagePlus opened = new ij.io.Opener().openImage(path.toString());
         if (opened == null) {
-            logger.log("ERROR: Could not open " + path);
+            logger.log("ERROR: Detection: Could not open " + path);
             return;
         }
         setInput(path, opened);
@@ -183,7 +213,7 @@ public class DetectionPanel extends JPanel {
         }
         ImagePlus opened = new ij.io.Opener().openImage(path.toString());
         if (opened == null) {
-            logger.log("ERROR: Could not open " + path);
+            logger.log("ERROR: Detection: Could not open " + path);
             return;
         }
         setInput(path, opened);
@@ -192,8 +222,36 @@ public class DetectionPanel extends JPanel {
     private void setInput(Path path, ImagePlus image) {
         this.inputPath = path;
         this.inputImage = image;
-        sourceLabel.setText(describe(image));
+        setSourceText(describe(image));
         logger.log("Detection input: " + path);
+    }
+
+    private void autoEstimate(JButton button) {
+        final ImagePlus sourceImage = inputImage;
+        if (sourceImage == null) {
+            logger.log("Please select an input image first.");
+            return;
+        }
+
+        TaskRunner.run(this, button, logger, "Auto Estimate",
+                () -> DetectionAutoEstimator.estimate(sourceImage),
+                result -> {
+                    if (result == null) {
+                        logger.log("Auto estimate: insufficient isolated spots; "
+                                + "kept current parameters.");
+                        return;
+                    }
+                    sigmaMinField.setText(formatParam(result.sigmaMin));
+                    sigmaMaxField.setText(formatParam(result.sigmaMax));
+                    sigmaStepsField.setText(String.valueOf(result.sigmaSteps));
+                    snrField.setText(formatParam(result.snrThreshold));
+                    nmsField.setText(formatParam(result.nmsRadius));
+                    logger.log(result.summary);
+                });
+    }
+
+    private static String formatParam(double value) {
+        return String.format(Locale.US, "%.1f", value);
     }
 
     private void applyDetection(JButton button) {
@@ -216,43 +274,89 @@ public class DetectionPanel extends JPanel {
                     .nmsRadius(Double.parseDouble(nmsField.getText().trim()))
                     .build();
         } catch (NumberFormatException ex) {
-            logger.log("ERROR: Invalid numeric parameter.");
+            logger.log("ERROR: Detection: Invalid numeric parameter.");
             return;
         } catch (IllegalArgumentException ex) {
-            logger.log("ERROR: " + ex.getMessage());
+            logger.log("ERROR: Detection: " + ex.getMessage());
             return;
         }
 
         final Path outputDir = inputPath == null
                 ? Paths.get(System.getProperty("user.dir"))
                 : inputPath.getParent();
+        final Path sourcePath = inputPath == null
+                ? Paths.get(inputImage.getTitle())
+                : inputPath;
 
-        TaskRunner.run(this, button, logger,
-                () -> DetectionService.run(inputImage, config, outputDir, logger,
-                        workingSet.runId()),
+        TaskRunner.run(this, button, logger, "Detection", progress,
+                sink -> DetectionService.run(inputImage, config, outputDir, logger,
+                        SimulationOutputPaths.sourceBaseForDetection(sourcePath), sink),
                 result -> onFinished(result));
     }
 
     private void onFinished(DetectionResult result) {
         workingSet.setDetectedSpots(result.csvPath);
-        ImagePlus display = buildResultImage(result.spots);
-        display.show();
+        showOverlay(inputImage, result.spots);
         logger.log("Detection output registered in Working Set: "
                 + result.csvPath);
     }
 
-    private ImagePlus buildResultImage(List<Spot> spots) {
-        ImagePlus display = inputImage.duplicate();
-        display.setTitle(inputImage.getTitle() + " Detected");
+    private void reshowOverlay(JButton button) {
+        final ImagePlus sourceImage = inputImage;
+        if (sourceImage == null) {
+            logger.log("Please select the input image first.");
+            return;
+        }
+        final Path spotsPath = workingSet.detectedSpots();
+        if (spotsPath == null) {
+            logger.log("No detection output in Working Set.");
+            return;
+        }
+        if (!Files.isRegularFile(spotsPath)) {
+            logger.log("ERROR: Re-show Overlay: Detection output not found: "
+                    + spotsPath);
+            return;
+        }
+
+        TaskRunner.run(this, button, logger, "Re-show Overlay",
+                () -> TrackingCsv.readDetectionSpots(spotsPath),
+                spots -> {
+                    showOverlay(sourceImage, spots);
+                    logger.log("Detection overlay reloaded: " + spots.size()
+                            + " spot(s) from " + spotsPath);
+                });
+    }
+
+    private void showOverlay(ImagePlus source, List<Spot> spots) {
+        buildResultImage(source, spots).show();
+    }
+
+    private ImagePlus buildResultImage(ImagePlus source, List<Spot> spots) {
+        ImagePlus display = source.duplicate();
+        display.setTitle(source.getTitle() + " Detected");
         RoiEnabler.addSpotOverlay(display, spots);
         return display;
     }
 
+    private static JTextArea createSourceLabel() {
+        JTextArea area = new JTextArea("No file selected");
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(false);
+        area.setOpaque(false);
+        area.setBorder(null);
+        area.setRows(2);
+        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        return area;
+    }
+
+    private void setSourceText(String text) {
+        sourceLabel.setText(text);
+        sourceLabel.setCaretPosition(0);
+    }
+
     private String describe(ImagePlus imp) {
-        String title = imp.getTitle();
-        if (title.length() > 24) {
-            title = title.substring(0, 21) + "...";
-        }
-        return title + "  [" + imp.getStack().getSize() + " frames]";
+        return imp.getTitle() + "  [" + imp.getStack().getSize() + " frames]";
     }
 }

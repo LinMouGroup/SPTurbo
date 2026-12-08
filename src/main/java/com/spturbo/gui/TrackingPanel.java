@@ -4,11 +4,13 @@ import com.spturbo.api.SptLogger;
 import com.spturbo.api.TrackingConfig;
 import com.spturbo.api.TrackingResult;
 import com.spturbo.api.WorkingSet;
+import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.TrackingProcessor.LinkerMethod;
 import com.spturbo.service.TrackingService;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.GridLayout;
 import java.nio.file.Path;
 
@@ -20,6 +22,8 @@ import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.border.EmptyBorder;
@@ -36,7 +40,7 @@ public class TrackingPanel extends JPanel {
     private final SptLogger logger;
 
     private Path inputCsv;
-    private JLabel sourceLabel;
+    private JTextArea sourceLabel;
     private JComboBox<String> presetCombo;
     private JComboBox<String> linkerCombo;
     private JTextField maxDisplacementField;
@@ -76,14 +80,20 @@ public class TrackingPanel extends JPanel {
         buttonPanel.add(trackButton);
         mainPanel.add(buttonPanel);
 
-        add(mainPanel, BorderLayout.CENTER);
+        JScrollPane scrollPane = new JScrollPane(mainPanel);
+        scrollPane.setBorder(null);
+        scrollPane.setHorizontalScrollBarPolicy(
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollPane.setVerticalScrollBarPolicy(
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        add(scrollPane, BorderLayout.CENTER);
     }
 
     private JPanel buildSourcePanel() {
         JPanel panel = new JPanel(new BorderLayout(4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Input CSV"));
 
-        sourceLabel = new JLabel("No file selected");
+        sourceLabel = createSourceLabel();
         JButton selectButton = new JButton("Select CSV...");
         selectButton.addActionListener(e -> selectCsv());
         JButton useDetectedButton = new JButton("Use Detection Output");
@@ -158,8 +168,9 @@ public class TrackingPanel extends JPanel {
     }
 
     private void selectCsv() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Select detected_spots.csv");
+        JFileChooser chooser = new JFileChooser(
+                SimulationOutputPaths.resolveDesktopDirectory().toFile());
+        chooser.setDialogTitle("Select spots CSV");
         chooser.setFileFilter(new FileNameExtensionFilter("CSV files", "csv"));
         int result = chooser.showOpenDialog(this);
         if (result != JFileChooser.APPROVE_OPTION) {
@@ -179,13 +190,13 @@ public class TrackingPanel extends JPanel {
 
     private void setInput(Path path) {
         this.inputCsv = path;
-        sourceLabel.setText(path.getFileName().toString());
+        setSourceText(path.getFileName().toString());
         logger.log("Tracking input: " + path);
     }
 
     private void applyTracking(JButton button) {
         if (inputCsv == null) {
-            logger.log("Please select detected_spots.csv first.");
+            logger.log("Please select a spots CSV first.");
             return;
         }
 
@@ -202,16 +213,16 @@ public class TrackingPanel extends JPanel {
                             minTrackLengthField.getText().trim()))
                     .build();
         } catch (NumberFormatException ex) {
-            logger.log("ERROR: Invalid numeric parameter.");
+            logger.log("ERROR: Tracking: Invalid numeric parameter.");
             return;
         } catch (IllegalArgumentException ex) {
-            logger.log("ERROR: " + ex.getMessage());
+            logger.log("ERROR: Tracking: " + ex.getMessage());
             return;
         }
 
-        TaskRunner.run(this, button, logger,
+        TaskRunner.run(this, button, logger, "Tracking",
                 () -> TrackingService.run(inputCsv, config, logger,
-                        workingSet.runId()),
+                        SimulationOutputPaths.sourceBaseForTracking(inputCsv)),
                 result -> onFinished(result));
     }
 
@@ -219,5 +230,23 @@ public class TrackingPanel extends JPanel {
         workingSet.setTracksCsv(result.tracksPath);
         workingSet.setMetricsCsv(result.metricsPath);
         logger.log(result.summary);
+    }
+
+    private static JTextArea createSourceLabel() {
+        JTextArea area = new JTextArea("No file selected");
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(false);
+        area.setOpaque(false);
+        area.setBorder(null);
+        area.setRows(2);
+        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        return area;
+    }
+
+    private void setSourceText(String text) {
+        sourceLabel.setText(text);
+        sourceLabel.setCaretPosition(0);
     }
 }

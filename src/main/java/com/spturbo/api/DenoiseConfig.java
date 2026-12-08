@@ -10,16 +10,12 @@ public final class DenoiseConfig {
 
     public final boolean rollingBall;
     public final double radius;
-    public final boolean lightBackground;
-    public final boolean useParaboloid;
     public final boolean gaussian;
     public final double sigma;
 
     private DenoiseConfig(Builder b) {
         this.rollingBall = b.rollingBall;
         this.radius = b.radius;
-        this.lightBackground = b.lightBackground;
-        this.useParaboloid = b.useParaboloid;
         this.gaussian = b.gaussian;
         this.sigma = b.sigma;
     }
@@ -35,8 +31,6 @@ public final class DenoiseConfig {
     public static final class Builder {
         private boolean rollingBall = true;
         private double radius = 50.0;
-        private boolean lightBackground = false;
-        private boolean useParaboloid = false;
         private boolean gaussian = true;
         private double sigma = 1.0;
 
@@ -47,16 +41,6 @@ public final class DenoiseConfig {
 
         public Builder radius(double value) {
             this.radius = value;
-            return this;
-        }
-
-        public Builder lightBackground(boolean value) {
-            this.lightBackground = value;
-            return this;
-        }
-
-        public Builder useParaboloid(boolean value) {
-            this.useParaboloid = value;
             return this;
         }
 

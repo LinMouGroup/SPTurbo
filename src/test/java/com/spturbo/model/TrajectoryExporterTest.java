@@ -20,7 +20,7 @@ public class TrajectoryExporterTest {
     @Test
     public void saveCsvWritesHeaderAndRows() throws Exception {
         Path dir = Files.createTempDirectory("spt-trajectory");
-        Path csv = dir.resolve("simulated_trajectory.csv");
+        Path csv = dir.resolve("simulated_groundtruth.csv");
         try {
             TrajectoryExporter.saveCsv(particles(),
                     Collections.singletonList(trajectory()),
@@ -54,7 +54,7 @@ public class TrajectoryExporterTest {
     public void saveCsvPropagatesWriteFailure() throws Exception {
         Path dir = Files.createTempDirectory("spt-trajectory-fail");
         Path missing = dir.resolve("missing-dir")
-                .resolve("simulated_trajectory.csv");
+                .resolve("simulated_groundtruth.csv");
         try {
             TrajectoryExporter.saveCsv(particles(),
                     Collections.singletonList(trajectory()),

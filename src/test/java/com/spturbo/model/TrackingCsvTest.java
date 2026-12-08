@@ -41,6 +41,29 @@ public class TrackingCsvTest {
     }
 
     @Test
+    public void readDetectionSpotsRestoresOverlayFields() throws Exception {
+        Path path = Files.createTempFile("spt-overlay", ".csv");
+        try {
+            SpotDetector.Spot spot = new SpotDetector.Spot(3, 11.25, 22.75,
+                    2.0, 900.0, 50.0, 8.0, 0.25, 75.0, "DoG");
+            TrackingCsv.writeSpots(path, Arrays.asList(spot),
+                    Arrays.asList("module=Detection"));
+
+            List<SpotDetector.Spot> restored =
+                    TrackingCsv.readDetectionSpots(path);
+
+            assertEquals(1, restored.size());
+            assertEquals(3, restored.get(0).frame);
+            assertEquals(11.25, restored.get(0).x, 1e-3);
+            assertEquals(22.75, restored.get(0).y, 1e-3);
+            assertEquals(2.0, restored.get(0).sigma, 1e-3);
+            assertEquals("DoG", restored.get(0).method);
+        } finally {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    @Test
     public void writeTracksOutputsHeaderAndRows() throws Exception {
         List<TrackingSpot> spots = Arrays.asList(
                 spot(1, 10.0, 20.0), spot(2, 10.5, 20.2));

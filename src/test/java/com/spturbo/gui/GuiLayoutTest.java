@@ -1,0 +1,172 @@
+package com.spturbo.gui;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.border.TitledBorder;
+
+import org.junit.Test;
+
+/**
+ * GUI 结构自检：确保主要操作按钮位于可滚动区域或固定底栏，
+ * 不因窗口高度不足而被永久遮挡。
+ */
+public class GuiLayoutTest {
+
+    @Test
+    public void detectionButtonsAreInScrollableContent() {
+        assertScrollableButtons(new DetectionPanel(),
+                "Auto Estimate", "Re-show Overlay", "DETECT");
+    }
+
+    @Test
+    public void detectionParameterSetupGroupHoldsAutoEstimate() {
+        JPanel setup = findPanelWithTitle(
+                new DetectionPanel(), "Parameter Setup");
+        assertNotNull("Expected Parameter Setup panel", setup);
+        Set<String> buttons = new HashSet<String>();
+        collectButtons(setup, buttons);
+        assertTrue("Auto Estimate must sit with Parameter Setup",
+                buttons.contains("Auto Estimate"));
+        assertFalse("DETECT must stay in the action row",
+                buttons.contains("DETECT"));
+    }
+
+    @Test
+    public void detectionActionsFollowWorkflowOrder() {
+        JPanel actions = findPanelWithDirectButtons(
+                new DetectionPanel(), "DETECT", "Re-show Overlay");
+        assertNotNull("Expected DETECT / Re-show Overlay action row", actions);
+        List<String> order = new ArrayList<String>();
+        for (Component child : actions.getComponents()) {
+            if (child instanceof JButton) {
+                order.add(((JButton) child).getText());
+            }
+        }
+        assertEquals(Arrays.asList("DETECT", "Re-show Overlay"), order);
+    }
+
+    @Test
+    public void denoiseButtonIsInScrollableContent() {
+        assertScrollableButtons(new DenoisePanel(), "DENOISE");
+    }
+
+    @Test
+    public void trackingButtonIsInScrollableContent() {
+        assertScrollableButtons(new TrackingPanel(), "TRACK");
+    }
+
+    @Test
+    public void simulatedDataPanelKeepsScrollAndSimulateButton() {
+        JPanel panel = new SimulatedDataPanel();
+        assertTrue("Expected a JScrollPane in Simulated Data panel",
+                findScrollPane(panel) != null);
+        Set<String> buttons = new HashSet<String>();
+        collectButtons(panel, buttons);
+        assertTrue("Missing SIMULATE button", buttons.contains("SIMULATE"));
+    }
+
+    private static void assertScrollableButtons(JPanel panel, String... labels) {
+        Component center = ((BorderLayout) panel.getLayout())
+                .getLayoutComponent(BorderLayout.CENTER);
+        assertTrue("Center component must be a JScrollPane",
+                center instanceof JScrollPane);
+        Set<String> buttons = new HashSet<String>();
+        collectButtons(((JScrollPane) center).getViewport().getView(), buttons);
+        for (String label : labels) {
+            assertTrue("Missing scrollable button: " + label,
+                    buttons.contains(label));
+        }
+    }
+
+    private static JPanel findPanelWithTitle(Component component, String title) {
+        if (component instanceof JPanel) {
+            JPanel panel = (JPanel) component;
+            if (panel.getBorder() instanceof TitledBorder
+                    && title.equals(((TitledBorder) panel.getBorder()).getTitle())) {
+                return panel;
+            }
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                JPanel found = findPanelWithTitle(child, title);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JPanel findPanelWithDirectButtons(
+            Component component, String... labels) {
+        if (component instanceof JPanel) {
+            JPanel panel = (JPanel) component;
+            Set<String> direct = new HashSet<String>();
+            for (Component child : panel.getComponents()) {
+                if (child instanceof JButton) {
+                    direct.add(((JButton) child).getText());
+                }
+            }
+            boolean matches = true;
+            for (String label : labels) {
+                if (!direct.contains(label)) {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches) {
+                return panel;
+            }
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                JPanel found = findPanelWithDirectButtons(child, labels);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JScrollPane findScrollPane(Component component) {
+        if (component instanceof JScrollPane) {
+            return (JScrollPane) component;
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                JScrollPane found = findScrollPane(child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void collectButtons(Component component, Set<String> found) {
+        if (component instanceof JButton) {
+            found.add(((JButton) component).getText());
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                collectButtons(child, found);
+            }
+        }
+    }
+}
