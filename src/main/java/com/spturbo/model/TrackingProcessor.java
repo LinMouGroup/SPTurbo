@@ -46,6 +46,11 @@ public final class TrackingProcessor {
             this.totalSpots = totalSpots;
             this.filteredTracks = filteredTracks;
         }
+
+        /** 由外部（如 ablation）构造一个结果，不改变 Track 内容。 */
+        public static Result of(List<Track> tracks, int totalSpots) {
+            return new Result(tracks, totalSpots, 0);
+        }
     }
 
     /**

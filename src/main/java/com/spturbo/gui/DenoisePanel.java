@@ -224,6 +224,9 @@ public class DenoisePanel extends JPanel {
 
     private void onFinished(DenoiseResult result) {
         workingSet.setDenoisedTiff(result.outputPath);
+        if (result.evaluationPath != null) {
+            workingSet.setEvaluationCsv(result.evaluationPath);
+        }
         result.image.show();
         logger.log("Denoise output registered in Working Set: "
                 + result.outputPath);

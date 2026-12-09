@@ -329,9 +329,14 @@ public final class SimulationOutputPaths {
         return stepFileName(base, "-metrics.csv");
     }
 
-    /** 分层评估 CSV 文件名：{@code <base>-evaluation.csv}。 */
+    /** 模块评估 CSV 文件名：{@code <base>-evaluation.csv}。 */
     public static String evaluationCsvName(String base) {
         return stepFileName(base, "-evaluation.csv");
+    }
+
+    /** 误差归因 CSV 文件名：{@code <base>-ablation.csv}。 */
+    public static String ablationCsvName(String base) {
+        return stepFileName(base, "-ablation.csv");
     }
 
     private static String runFile(String runId, String suffix) {

@@ -10,17 +10,16 @@ import java.util.Map;
 
 import com.spturbo.model.GroundTruth;
 import com.spturbo.model.GroundTruthCsv;
-import com.spturbo.model.Track;
 import com.spturbo.model.TrackingMetrics;
 import com.spturbo.model.TrackingProcessor.Result;
 
 /**
  * Tracking 分层评估：承接 RMSE / completeness / purity，
- * 并补充 identity switch 与 track fragmentation。
+ * 并用逐帧一对一匹配区分 identity switch 与 track fragmentation。
  *
- * <p>新指标基于「每个真值粒子在哪条 track 上出现」的对应关系：
- * identity switch 为同一粒子在不同帧归属 track 发生变化的次数；
- * fragmentation 为真值轨道被拆成多段 tracks 的额外段数。</p>
+ * <p>fragmentation = 同一真值粒子被拆成的不同 track 数 − 1；
+ * identity switch = 同一 track 先后跟过的不同真值粒子数 − 1。
+ * 两者基于同一个 particle→frame→track 映射，但统计方向相反。</p>
  *
  * @author SPTurbo 开发组
  * @since 1.7.0
@@ -30,14 +29,69 @@ public final class TrackingEvaluator {
     private TrackingEvaluator() {
     }
 
-    /**
-     * 基于 GT 对象评估 Tracking 结果。
-     *
-     * @param result         Tracking 结果
-     * @param truth          Ground Truth
-     * @param matchRadiusPx  真值点与检测点匹配半径（像素）
-     * @return 评估结果
-     */
+    /** 评估所需的核心指标对，供 ablation 复用。 */
+    public static final class IdentityMetrics {
+        public final int fragmentations;
+        public final int identitySwitches;
+        public final int gtParticles;
+        public final double switchRate;
+
+        private IdentityMetrics(int fragmentations, int identitySwitches,
+                int gtParticles) {
+            this.fragmentations = fragmentations;
+            this.identitySwitches = identitySwitches;
+            this.gtParticles = gtParticles;
+            this.switchRate = gtParticles == 0
+                    ? 0.0 : identitySwitches / (double) gtParticles;
+        }
+    }
+
+    /** 计算 identity / fragmentation 指标。 */
+    public static IdentityMetrics identityMetrics(Result result,
+            GroundTruth truth, double matchRadiusPx) {
+        Map<Integer, Map<Integer, Integer>> mapping =
+                FrameMatcher.particleTrackMap(truth, result.tracks, matchRadiusPx);
+
+        int fragmentations = 0;
+        for (Map<Integer, Integer> frames : mapping.values()) {
+            List<Integer> uniqueTracks = new ArrayList<Integer>();
+            for (Integer trackId : frames.values()) {
+                if (!uniqueTracks.contains(trackId)) {
+                    uniqueTracks.add(trackId);
+                }
+            }
+            if (!uniqueTracks.isEmpty()) {
+                fragmentations += uniqueTracks.size() - 1;
+            }
+        }
+
+        Map<Integer, List<Integer>> particlesPerTrack =
+                new HashMap<Integer, List<Integer>>();
+        for (Map.Entry<Integer, Map<Integer, Integer>> particle
+                : mapping.entrySet()) {
+            for (Integer trackId : particle.getValue().values()) {
+                List<Integer> particles = particlesPerTrack.get(trackId);
+                if (particles == null) {
+                    particles = new ArrayList<Integer>();
+                    particlesPerTrack.put(trackId, particles);
+                }
+                if (!particles.contains(particle.getKey())) {
+                    particles.add(particle.getKey());
+                }
+            }
+        }
+        int identitySwitches = 0;
+        for (List<Integer> particles : particlesPerTrack.values()) {
+            if (!particles.isEmpty()) {
+                identitySwitches += particles.size() - 1;
+            }
+        }
+
+        return new IdentityMetrics(fragmentations, identitySwitches,
+                mapping.size());
+    }
+
+    /** 基于 GT 对象评估 Tracking 结果。 */
     public static EvaluationResult evaluate(Result result, GroundTruth truth,
             double matchRadiusPx) {
         if (result == null || truth == null) {
@@ -47,82 +101,22 @@ public final class TrackingEvaluator {
             throw new IllegalArgumentException("Match radius must be > 0.");
         }
 
-        Map<Integer, Map<Integer, double[]>> truthByParticle =
-                new HashMap<Integer, Map<Integer, double[]>>();
-        for (GroundTruth.Observation o : truth.observations) {
-            if (!o.visible) {
-                continue;
-            }
-            Map<Integer, double[]> frames = truthByParticle.get(o.particleIndex);
-            if (frames == null) {
-                frames = new HashMap<Integer, double[]>();
-                truthByParticle.put(o.particleIndex, frames);
-            }
-            frames.put(o.frame, new double[]{o.obsXpx, o.obsYpx});
-        }
-
-        int identitySwitches = 0;
-        int fragmentations = 0;
-        Map<Integer, List<Integer>> sequences = new HashMap<>();
-
-        for (Map.Entry<Integer, Map<Integer, double[]>> particle
-                : truthByParticle.entrySet()) {
-            List<Integer> trackIds = new ArrayList<Integer>();
-            for (Map.Entry<Integer, double[]> gtFrame : particle.getValue().entrySet()) {
-                int bestTrack = -1;
-                double bestDistance = matchRadiusPx;
-                for (Track track : result.tracks) {
-                    for (Track.Point point : track.points()) {
-                        if (point.spot.frame != gtFrame.getKey().intValue()) {
-                            continue;
-                        }
-                        double dx = point.spot.x - gtFrame.getValue()[0];
-                        double dy = point.spot.y - gtFrame.getValue()[1];
-                        double distance = Math.sqrt(dx * dx + dy * dy);
-                        if (distance <= bestDistance) {
-                            bestDistance = distance;
-                            bestTrack = track.id();
-                        }
-                    }
-                }
-                if (bestTrack >= 0) {
-                    trackIds.add(bestTrack);
-                }
-            }
-            sequences.put(particle.getKey(), trackIds);
-            for (int i = 1; i < trackIds.size(); i++) {
-                if (!trackIds.get(i).equals(trackIds.get(i - 1))) {
-                    identitySwitches++;
-                }
-            }
-            if (!trackIds.isEmpty()) {
-                int segments = 1;
-                for (int i = 1; i < trackIds.size(); i++) {
-                    if (!trackIds.get(i).equals(trackIds.get(i - 1))) {
-                        segments++;
-                    }
-                }
-                fragmentations += segments - 1;
-            }
-        }
-
-        int particleCount = truthByParticle.size();
-        double switchRate = particleCount == 0
-                ? 0.0 : identitySwitches / (double) particleCount;
+        IdentityMetrics identity = identityMetrics(result, truth, matchRadiusPx);
 
         return EvaluationResult.builder("Tracking")
                 .groundTruthAvailable(true)
-                .metric("gt_particles", particleCount)
-                .metric("identity_switches", identitySwitches)
-                .metric("identity_switch_rate", switchRate)
-                .metric("track_fragmentations", fragmentations)
+                .metric("gt_particles", identity.gtParticles)
+                .metric("identity_switches", identity.identitySwitches)
+                .metric("identity_switch_rate", identity.switchRate)
+                .metric("track_fragmentations", identity.fragmentations)
                 .metric("tracks", result.tracks.size())
                 .metric("total_spots", result.totalSpots)
                 .metric("filtered_tracks", result.filteredTracks)
                 .summary(String.format(Locale.US,
                         "Tracking: %d tracks, %d identity switches, "
                         + "%d fragmentations",
-                        result.tracks.size(), identitySwitches, fragmentations))
+                        result.tracks.size(), identity.identitySwitches,
+                        identity.fragmentations))
                 .build();
     }
 

@@ -22,15 +22,26 @@ public final class TrackingResult {
     public final String summary;
     public final EvaluationResult evaluation;
     public final Path evaluationPath;
+    public final EvaluationResult ablation;
+    public final Path ablationPath;
 
     public TrackingResult(List<Track> tracks, TrackingMetrics metrics,
                           Path tracksPath, Path metricsPath, String summary) {
-        this(tracks, metrics, tracksPath, metricsPath, summary, null, null);
+        this(tracks, metrics, tracksPath, metricsPath, summary,
+                null, null, null, null);
     }
 
     public TrackingResult(List<Track> tracks, TrackingMetrics metrics,
                           Path tracksPath, Path metricsPath, String summary,
                           EvaluationResult evaluation, Path evaluationPath) {
+        this(tracks, metrics, tracksPath, metricsPath, summary,
+                evaluation, evaluationPath, null, null);
+    }
+
+    public TrackingResult(List<Track> tracks, TrackingMetrics metrics,
+                          Path tracksPath, Path metricsPath, String summary,
+                          EvaluationResult evaluation, Path evaluationPath,
+                          EvaluationResult ablation, Path ablationPath) {
         this.tracks = tracks;
         this.metrics = metrics;
         this.tracksPath = tracksPath;
@@ -38,5 +49,7 @@ public final class TrackingResult {
         this.summary = summary;
         this.evaluation = evaluation;
         this.evaluationPath = evaluationPath;
+        this.ablation = ablation;
+        this.ablationPath = ablationPath;
     }
 }

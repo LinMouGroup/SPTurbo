@@ -1,6 +1,7 @@
 package com.spturbo.evaluation;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -65,6 +66,13 @@ public final class DetectionEvaluator {
             }
             frame.add(s);
         }
+        List<Double> intensities = new ArrayList<Double>();
+        for (GroundTruth.Observation o : truth.observations) {
+            if (o.visible) {
+                intensities.add(o.intensity);
+            }
+        }
+        double[] brightness = quartiles(intensities);
 
         List<Match> matches = new ArrayList<Match>();
         boolean[] usedSpotGlobal = new boolean[spots.size()];
@@ -134,12 +142,13 @@ public final class DetectionEvaluator {
         double meanLocError = tp == 0 ? 0.0 : locErrorSum / tp;
         double meanSigmaError = tp == 0 ? 0.0 : sigmaErrorSum / tp;
 
-        Map<String, int[]> brightnessBuckets = new HashMap<String, int[]>();
+        Map<String, int[]> brightnessBuckets =
+                new java.util.TreeMap<String, int[]>();
         for (GroundTruth.Observation o : truth.observations) {
             if (!o.visible) {
                 continue;
             }
-            String bucket = bucket(o.intensity);
+            String bucket = bucket(o.intensity, brightness);
             int[] counts = brightnessBuckets.get(bucket);
             if (counts == null) {
                 counts = new int[2];
@@ -148,7 +157,8 @@ public final class DetectionEvaluator {
             counts[0]++;
         }
         for (Match m : matches) {
-            int[] counts = brightnessBuckets.get(bucket(m.gt.intensity));
+            int[] counts = brightnessBuckets.get(
+                    bucket(m.gt.intensity, brightness));
             if (counts != null) {
                 counts[1]++;
             }
@@ -166,6 +176,9 @@ public final class DetectionEvaluator {
                 .metric("f1", f1)
                 .metric("mean_localization_error_px", meanLocError)
                 .metric("mean_sigma_error_px", meanSigmaError)
+                .metric("brightness_q1", brightness[0])
+                .metric("brightness_q2", brightness[1])
+                .metric("brightness_q3", brightness[2])
                 .summary(String.format(Locale.US,
                         "Detection: precision=%.3f recall=%.3f F1=%.3f",
                         precision, recall, f1));
@@ -178,14 +191,46 @@ public final class DetectionEvaluator {
         return builder.build();
     }
 
-    private static String bucket(double intensity) {
-        if (intensity < 1000.0) {
-            return "dim";
+    /** 用 GT 亮度分位点分桶，不使用写死的强度阈值。 */
+    private static String bucket(double intensity, double[] quartiles) {
+        if (intensity < quartiles[0]) {
+            return "q1";
         }
-        if (intensity < 3000.0) {
-            return "medium";
+        if (intensity < quartiles[1]) {
+            return "q2";
         }
-        return "bright";
+        if (intensity < quartiles[2]) {
+            return "q3";
+        }
+        return "q4";
+    }
+
+    /** 线性插值分位数；样本为空时返回全 0。 */
+    private static double[] quartiles(List<Double> values) {
+        double[] result = new double[3];
+        if (values.isEmpty()) {
+            return result;
+        }
+        double[] sorted = new double[values.size()];
+        for (int i = 0; i < values.size(); i++) {
+            sorted[i] = values.get(i).doubleValue();
+        }
+        Arrays.sort(sorted);
+        result[0] = quantile(sorted, 0.25);
+        result[1] = quantile(sorted, 0.50);
+        result[2] = quantile(sorted, 0.75);
+        return result;
+    }
+
+    private static double quantile(double[] sorted, double fraction) {
+        if (sorted.length == 1) {
+            return sorted[0];
+        }
+        double position = (sorted.length - 1) * fraction;
+        int lower = (int) Math.floor(position);
+        int upper = (int) Math.ceil(position);
+        double weight = position - lower;
+        return sorted[lower] * (1.0 - weight) + sorted[upper] * weight;
     }
 
     private static final class Pair {

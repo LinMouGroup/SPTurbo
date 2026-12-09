@@ -74,10 +74,12 @@ public class ConfigTest {
         ws.setDetectedSpots(Paths.get(
                 "sim_20261203_142017_data-detection.csv"));
         ws.setTracksCsv(Paths.get("sim_20261203_142017_data-tracks.csv"));
+        ws.setEvaluationCsv(Paths.get("sim_20261203_142017_data-evaluation.csv"));
+        ws.setAblationCsv(Paths.get("sim_20261203_142017_data-ablation.csv"));
 
         List<String> lines = ws.describeLines();
 
-        assertEquals(6, lines.size());
+        assertEquals(8, lines.size());
         assertTrue(lines.get(0).startsWith("Source:"));
         assertTrue(lines.get(0).contains("sim_20261203_142017_data"));
         assertFalse(lines.get(0).contains("mixed"));
@@ -91,6 +93,10 @@ public class ConfigTest {
         assertTrue(lines.get(4).contains("-detection.csv"));
         assertTrue(lines.get(5).startsWith("Tracks:"));
         assertTrue(lines.get(5).contains("-tracks.csv"));
+        assertTrue(lines.get(6).startsWith("Evaluation:"));
+        assertTrue(lines.get(6).contains("-evaluation.csv"));
+        assertTrue(lines.get(7).startsWith("Ablation:"));
+        assertTrue(lines.get(7).contains("-ablation.csv"));
         for (String line : lines) {
             assertFalse(line.contains("|"));
         }

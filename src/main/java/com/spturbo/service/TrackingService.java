@@ -45,7 +45,7 @@ public final class TrackingService {
         return run(detectionCsv, config, logger, sourceBase, null);
     }
 
-    /** 执行 Tracking，并在提供 Ground Truth 时输出分层评估与误差归因。 */
+    /** 执行 Tracking，并在提供 Ground Truth 时分别输出追踪评估与三层误差归因。 */
     public static TrackingResult run(Path detectionCsv,
                                      TrackingConfig config,
                                      SptLogger logger,
@@ -104,6 +104,8 @@ public final class TrackingService {
 
         EvaluationResult evaluation = null;
         Path evaluationPath = null;
+        EvaluationResult ablation = null;
+        Path ablationPath = null;
         Path effectiveTruth = groundTruthCsv != null
                 && java.nio.file.Files.isRegularFile(groundTruthCsv)
                 ? groundTruthCsv : truthPath;
@@ -113,19 +115,22 @@ public final class TrackingService {
                     result, truth, config.maxDisplacement);
             evaluation = TrackingEvaluator.withLegacyMetrics(
                     trackingBase, metrics);
-            EvaluationResult ablation = ErrorAttribution.evaluatePerfectUpstream(
-                    truth, config, config.maxDisplacement);
-            for (java.util.Map.Entry<String, Double> e
-                    : ablation.metrics.entrySet()) {
-                evaluation = appendMetric(evaluation,
-                        e.getKey(), e.getValue().doubleValue());
-            }
             evaluationPath = dir.resolve(
                     SimulationOutputPaths.evaluationCsvName(base));
             EvaluationCsv.write(evaluationPath, evaluation,
                     java.util.Arrays.asList(
                             "module=Tracking",
                             "source=" + detectionCsv.getFileName().toString()));
+
+            ablation = ErrorAttribution.evaluate(
+                    truth, result, config, config.maxDisplacement);
+            ablationPath = dir.resolve(
+                    SimulationOutputPaths.ablationCsvName(base));
+            EvaluationCsv.write(ablationPath, ablation,
+                    java.util.Arrays.asList(
+                            "module=Ablation",
+                            "source=" + detectionCsv.getFileName().toString()));
+
             for (String line : evaluation.summaryLines) {
                 log.log(line);
             }
@@ -133,25 +138,11 @@ public final class TrackingService {
                 log.log(line);
             }
             log.log("Evaluation → " + evaluationPath);
+            log.log("Ablation → " + ablationPath);
         }
 
         List<Track> tracks = result.tracks;
         return new TrackingResult(tracks, metrics, tracksPath, metricsPath,
-                summary, evaluation, evaluationPath);
-    }
-
-    private static EvaluationResult appendMetric(EvaluationResult source,
-            String name, double value) {
-        EvaluationResult.Builder builder =
-                EvaluationResult.builder(source.module)
-                        .groundTruthAvailable(source.groundTruthAvailable);
-        for (java.util.Map.Entry<String, Double> e : source.metrics.entrySet()) {
-            builder.metric(e.getKey(), e.getValue().doubleValue());
-        }
-        builder.metric(name, value);
-        for (String line : source.summaryLines) {
-            builder.summary(line);
-        }
-        return builder.build();
+                summary, evaluation, evaluationPath, ablation, ablationPath);
     }
 }

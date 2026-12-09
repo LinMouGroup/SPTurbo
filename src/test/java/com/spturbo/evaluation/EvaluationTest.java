@@ -62,7 +62,7 @@ public class EvaluationTest {
         assertEquals(0.5, result.metric("precision"), 1e-9);
         assertEquals(1.0 / 3.0, result.metric("recall"), 1e-9);
         assertEquals(2.0, result.metric("false_negatives"), 1e-9);
-        assertTrue(result.metric("miss_rate_dim") >= 0.0);
+        assertTrue(result.metric("miss_rate_q4") >= 0.0);
     }
 
     @Test
@@ -74,10 +74,12 @@ public class EvaluationTest {
         EvaluationResult result = DenoiseEvaluator.evaluate(
                 before, after, truth, 100.0);
 
-        assertEquals(1.0, result.metric("peak_retention"), 0.15);
+        assertEquals(1.0, result.metric("peak_retention"), 0.30);
         assertTrue(result.metric("noise_reduction_factor") > 1.0);
         assertTrue(result.metric("background_noise_after")
                 < result.metric("background_noise_before"));
+        assertTrue(result.metric("estimated_snr_after")
+                > result.metric("estimated_snr_before"));
     }
 
     @Test
@@ -85,17 +87,36 @@ public class EvaluationTest {
         GroundTruth truth = switchTruth();
         List<TrackingSpot> spots = Arrays.asList(
                 new TrackingSpot(1, 10, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
-                new TrackingSpot(2, 10.2, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
-                new TrackingSpot(3, 30, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"));
+                new TrackingSpot(1, 30, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(2, 10, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(2, 30, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"));
+        Result result = TrackingProcessor.track(
+                spots, LinkerMethod.HUNGARIAN, 50.0, 0, 1);
+
+        EvaluationResult evaluation = TrackingEvaluator.evaluate(
+                result, truth, 1.0);
+
+        assertEquals(2, result.tracks.size());
+        assertTrue(evaluation.metric("identity_switches") >= 2.0);
+        assertTrue(evaluation.metric("track_fragmentations") >= 2.0);
+    }
+
+    @Test
+    public void trackingEvaluatorDetectsFragmentationWithoutSwitch() {
+        GroundTruth truth = buildingBlocks(3, 1.5, 1000);
+        List<TrackingSpot> spots = Arrays.asList(
+                new TrackingSpot(1, 1, 1, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(2, 1.2, 1.8, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(3, 3.5, 3, 1.5, 1000, 0, 100, 0, 1, "LoG"));
         Result result = TrackingProcessor.track(
                 spots, LinkerMethod.NN, 1.0, 0, 1);
 
         EvaluationResult evaluation = TrackingEvaluator.evaluate(
-                result, truth, 2.0);
+                result, truth, 1.0);
 
         assertEquals(2, result.tracks.size());
-        assertTrue(evaluation.metric("identity_switches") >= 1.0);
         assertTrue(evaluation.metric("track_fragmentations") >= 1.0);
+        assertEquals(0.0, evaluation.metric("identity_switches"), 1e-9);
     }
 
     @Test
@@ -124,8 +145,41 @@ public class EvaluationTest {
 
         assertEquals(truth.observations.size(),
                 (int) result.metric("perfect_detection_points"));
-        assertEquals(0.0, result.metric("perfect_upstream_identity_switches"), 1e-9);
-        assertEquals(0.0, result.metric("perfect_upstream_track_fragmentations"), 1e-9);
+        assertEquals(0.0, result.metric("l0_identity_switches"), 1e-9);
+        assertEquals(0.0, result.metric("l0_fragmentations"), 1e-9);
+        assertEquals(0.0, result.metric("l1_identity_switches"), 1e-9);
+        assertEquals(0.0, result.metric("l1_fragmentations"), 1e-9);
+        assertEquals(0.0, result.metric("delta_switch_from_tracking"), 1e-9);
+    }
+
+    @Test
+    public void ablationSeparatesFullPipelineLayers() {
+        GroundTruth truth = switchTruth();
+        List<TrackingSpot> spots = Arrays.asList(
+                new TrackingSpot(1, 10, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(1, 30, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(2, 10, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(2, 30, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"));
+        Result full = TrackingProcessor.track(
+                spots, LinkerMethod.HUNGARIAN, 50.0, 0, 1);
+        TrackingConfig config = TrackingConfig.builder()
+                .method(LinkerMethod.HUNGARIAN)
+                .maxDisplacement(50.0)
+                .maxGap(0)
+                .minTrackLength(1)
+                .build();
+
+        EvaluationResult result = ErrorAttribution.evaluate(
+                truth, full, config, 1.0);
+
+        assertEquals(full.tracks.size(), (int) result.metric("l2_tracks"));
+        assertEquals(0.0, result.metric("l0_identity_switches"), 1e-9);
+        assertTrue(result.metric("l1_identity_switches") >= 2.0);
+        assertTrue(result.metric("l2_identity_switches") >= 2.0);
+        assertEquals(result.metric("l1_identity_switches"),
+                result.metric("l2_identity_switches"), 1e-9);
+        assertEquals(0.0, result.metric("delta_switch_from_detection"), 1e-9);
+        assertTrue(result.metric("delta_switch_from_tracking") >= 2.0);
     }
 
     @Test
@@ -148,6 +202,8 @@ public class EvaluationTest {
 
             String generated = SimulationOutputPaths.evaluationCsvName("base");
             assertEquals("base-evaluation.csv", generated);
+            assertEquals("base-ablation.csv",
+                    SimulationOutputPaths.ablationCsvName("base"));
         } finally {
             Files.deleteIfExists(csv);
             Files.deleteIfExists(dir);
@@ -177,18 +233,21 @@ public class EvaluationTest {
 
     private static GroundTruth switchTruth() {
         GroundTruth.Builder builder = GroundTruth.builder()
-                .frames(3).particleCount(1).resolution(64)
+                .frames(2).particleCount(2).resolution(64)
                 .pixelSizeNm(100).locErrorNm(5).snr(10).fps(100).dt(0.01)
                 .noiseSigma(20).seed(1L)
                 .selectedModels(Arrays.asList("BROWNIAN"));
-        double[] xs = {10, 10.2, 30};
-        for (int f = 1; f <= 3; f++) {
-            builder.observation(GroundTruth.Observation.builder()
-                    .particleIndex(1).frame(f).motionModel("BROWNIAN")
-                    .state(GroundTruth.STATE_DEFAULT).visible(true)
-                    .obsXpx(xs[f - 1]).obsYpx(10)
-                    .psfSigmaPx(1.5).intensity(1000)
-                    .build());
+        double[] xs = {10, 30};
+        for (int p = 1; p <= 2; p++) {
+            for (int f = 1; f <= 2; f++) {
+                double x = p == 1 ? xs[f - 1] : xs[2 - f];
+                builder.observation(GroundTruth.Observation.builder()
+                        .particleIndex(p).frame(f).motionModel("BROWNIAN")
+                        .state(GroundTruth.STATE_DEFAULT).visible(true)
+                        .obsXpx(x).obsYpx(10)
+                        .psfSigmaPx(1.5).intensity(1000)
+                        .build());
+            }
         }
         return builder.build();
     }

@@ -275,6 +275,12 @@ public class TrackingPanel extends JPanel {
     private void onFinished(TrackingResult result) {
         workingSet.setTracksCsv(result.tracksPath);
         workingSet.setMetricsCsv(result.metricsPath);
+        if (result.evaluationPath != null) {
+            workingSet.setEvaluationCsv(result.evaluationPath);
+        }
+        if (result.ablationPath != null) {
+            workingSet.setAblationCsv(result.ablationPath);
+        }
         logger.log(result.summary);
     }
 

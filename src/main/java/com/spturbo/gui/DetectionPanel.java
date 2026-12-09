@@ -298,6 +298,9 @@ public class DetectionPanel extends JPanel {
 
     private void onFinished(DetectionResult result) {
         workingSet.setDetectedSpots(result.csvPath);
+        if (result.evaluationPath != null) {
+            workingSet.setEvaluationCsv(result.evaluationPath);
+        }
         showOverlay(inputImage, result.spots);
         logger.log("Detection output registered in Working Set: "
                 + result.csvPath);
