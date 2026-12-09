@@ -267,7 +267,8 @@ public class TrackingPanel extends JPanel {
 
         TaskRunner.run(this, button, logger, "Tracking",
                 () -> TrackingService.run(inputCsv, config, logger,
-                        SimulationOutputPaths.sourceBaseForTracking(inputCsv)),
+                        SimulationOutputPaths.sourceBaseForTracking(inputCsv),
+                        workingSet.groundTruth()),
                 result -> onFinished(result));
     }
 

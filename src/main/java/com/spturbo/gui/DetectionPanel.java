@@ -291,7 +291,8 @@ public class DetectionPanel extends JPanel {
 
         TaskRunner.run(this, button, logger, "Detection", progress,
                 sink -> DetectionService.run(inputImage, config, outputDir, logger,
-                        SimulationOutputPaths.sourceBaseForDetection(sourcePath), sink),
+                        SimulationOutputPaths.sourceBaseForDetection(sourcePath),
+                        sink, workingSet.groundTruth()),
                 result -> onFinished(result));
     }
 

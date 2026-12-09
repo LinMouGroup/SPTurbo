@@ -329,6 +329,11 @@ public final class SimulationOutputPaths {
         return stepFileName(base, "-metrics.csv");
     }
 
+    /** 分层评估 CSV 文件名：{@code <base>-evaluation.csv}。 */
+    public static String evaluationCsvName(String base) {
+        return stepFileName(base, "-evaluation.csv");
+    }
+
     private static String runFile(String runId, String suffix) {
         if (runId == null || runId.trim().isEmpty()) {
             throw new IllegalArgumentException("Run ID is required.");

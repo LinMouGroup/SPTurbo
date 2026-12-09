@@ -1,5 +1,6 @@
 package com.spturbo.api;
 
+import com.spturbo.evaluation.EvaluationResult;
 import com.spturbo.model.Track;
 import com.spturbo.model.TrackingMetrics;
 
@@ -19,13 +20,23 @@ public final class TrackingResult {
     public final Path tracksPath;
     public final Path metricsPath;
     public final String summary;
+    public final EvaluationResult evaluation;
+    public final Path evaluationPath;
 
     public TrackingResult(List<Track> tracks, TrackingMetrics metrics,
                           Path tracksPath, Path metricsPath, String summary) {
+        this(tracks, metrics, tracksPath, metricsPath, summary, null, null);
+    }
+
+    public TrackingResult(List<Track> tracks, TrackingMetrics metrics,
+                          Path tracksPath, Path metricsPath, String summary,
+                          EvaluationResult evaluation, Path evaluationPath) {
         this.tracks = tracks;
         this.metrics = metrics;
         this.tracksPath = tracksPath;
         this.metricsPath = metricsPath;
         this.summary = summary;
+        this.evaluation = evaluation;
+        this.evaluationPath = evaluationPath;
     }
 }

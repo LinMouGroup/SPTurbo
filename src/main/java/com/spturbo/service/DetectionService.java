@@ -4,7 +4,12 @@ import com.spturbo.api.DetectionConfig;
 import com.spturbo.api.DetectionResult;
 import com.spturbo.api.ProgressSink;
 import com.spturbo.api.SptLogger;
+import com.spturbo.evaluation.DetectionEvaluator;
+import com.spturbo.evaluation.EvaluationCsv;
+import com.spturbo.evaluation.EvaluationResult;
 import com.spturbo.model.FrameProgressSink;
+import com.spturbo.model.GroundTruth;
+import com.spturbo.model.GroundTruthCsv;
 import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.SpotDetector;
 import com.spturbo.model.SpotDetector.Spot;
@@ -48,6 +53,17 @@ public final class DetectionService {
                                       SptLogger logger,
                                       String sourceBase,
                                       ProgressSink sink) throws Exception {
+        return run(input, config, outputDir, logger, sourceBase, sink, null);
+    }
+
+    /** 执行检测，并在提供 Ground Truth 时输出分层评估 CSV。 */
+    public static DetectionResult run(ImagePlus input,
+                                      DetectionConfig config,
+                                      Path outputDir,
+                                      SptLogger logger,
+                                      String sourceBase,
+                                      ProgressSink sink,
+                                      Path groundTruthCsv) throws Exception {
         if (input == null) {
             throw new IllegalArgumentException("Input image is null.");
         }
@@ -97,9 +113,29 @@ public final class DetectionService {
         out.publish(0, "Writing detection CSV: " + csvPath);
         TrackingCsv.writeSpots(csvPath, spots, comments);
 
+        EvaluationResult evaluation = null;
+        Path evaluationPath = null;
+        if (groundTruthCsv != null
+                && java.nio.file.Files.isRegularFile(groundTruthCsv)) {
+            GroundTruth truth = GroundTruthCsv.read(groundTruthCsv);
+            evaluation = DetectionEvaluator.evaluate(
+                    spots, truth, config.nmsRadius);
+            evaluationPath = outputDir.resolve(
+                    SimulationOutputPaths.evaluationCsvName(base));
+            EvaluationCsv.write(evaluationPath, evaluation,
+                    java.util.Arrays.asList(
+                            "module=Detection",
+                            "source=" + input.getTitle()));
+            for (String line : evaluation.summaryLines) {
+                out.publish(0, line);
+            }
+            out.publish(0, "Evaluation → " + evaluationPath);
+        }
+
         String summary = "Detection finished: " + spots.size()
                 + " spot(s) → " + csvPath;
         out.publish(0, summary);
-        return new DetectionResult(spots, csvPath, summary);
+        return new DetectionResult(spots, csvPath, summary,
+                evaluation, evaluationPath);
     }
 }

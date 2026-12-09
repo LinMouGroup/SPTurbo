@@ -4,7 +4,12 @@ import com.spturbo.api.DenoiseConfig;
 import com.spturbo.api.DenoiseResult;
 import com.spturbo.api.ProgressSink;
 import com.spturbo.api.SptLogger;
+import com.spturbo.evaluation.DenoiseEvaluator;
+import com.spturbo.evaluation.EvaluationCsv;
+import com.spturbo.evaluation.EvaluationResult;
 import com.spturbo.model.DenoiseProcessor;
+import com.spturbo.model.GroundTruth;
+import com.spturbo.model.GroundTruthCsv;
 import com.spturbo.model.FrameProgressSink;
 import com.spturbo.model.SimulationOutputPaths;
 
@@ -45,6 +50,21 @@ public final class DenoiseService {
                                     SptLogger logger,
                                     String sourceBase,
                                     ProgressSink sink) throws Exception {
+        return run(input, config, outputDir, logger, sourceBase, sink, null);
+    }
+
+    /**
+     * 执行去噪，并在提供 Ground Truth 时输出分层评估 CSV。
+     *
+     * @param groundTruthCsv Ground Truth CSV，可为 null
+     */
+    public static DenoiseResult run(ImagePlus input,
+                                    DenoiseConfig config,
+                                    Path outputDir,
+                                    SptLogger logger,
+                                    String sourceBase,
+                                    ProgressSink sink,
+                                    Path groundTruthCsv) throws Exception {
         if (input == null) {
             throw new IllegalArgumentException("Input image is null.");
         }
@@ -84,9 +104,29 @@ public final class DenoiseService {
             throw new IllegalStateException("Failed to save denoised TIFF: " + tiffPath);
         }
 
+        EvaluationResult evaluation = null;
+        Path evaluationPath = null;
+        if (groundTruthCsv != null
+                && java.nio.file.Files.isRegularFile(groundTruthCsv)) {
+            GroundTruth truth = GroundTruthCsv.read(groundTruthCsv);
+            evaluation = DenoiseEvaluator.evaluate(
+                    input, output, truth, truth.pixelSizeNm);
+            evaluationPath = outputDir.resolve(
+                    SimulationOutputPaths.evaluationCsvName(base));
+            EvaluationCsv.write(evaluationPath, evaluation,
+                    java.util.Arrays.asList(
+                            "module=Denoise",
+                            "source=" + input.getTitle()));
+            for (String line : evaluation.summaryLines) {
+                out.publish(0, line);
+            }
+            out.publish(0, "Evaluation → " + evaluationPath);
+        }
+
         String summary = "Denoise finished: " + output.getStack().getSize()
                 + " frame(s) → " + tiffPath;
         out.publish(0, summary);
-        return new DenoiseResult(output, tiffPath, summary);
+        return new DenoiseResult(output, tiffPath, summary,
+                evaluation, evaluationPath);
     }
 }

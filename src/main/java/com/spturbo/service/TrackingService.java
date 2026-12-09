@@ -3,6 +3,12 @@ package com.spturbo.service;
 import com.spturbo.api.SptLogger;
 import com.spturbo.api.TrackingConfig;
 import com.spturbo.api.TrackingResult;
+import com.spturbo.evaluation.ErrorAttribution;
+import com.spturbo.evaluation.EvaluationCsv;
+import com.spturbo.evaluation.EvaluationResult;
+import com.spturbo.evaluation.TrackingEvaluator;
+import com.spturbo.model.GroundTruth;
+import com.spturbo.model.GroundTruthCsv;
 import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.Track;
 import com.spturbo.model.TrackingCsv;
@@ -36,6 +42,15 @@ public final class TrackingService {
                                      TrackingConfig config,
                                      SptLogger logger,
                                      String sourceBase) throws Exception {
+        return run(detectionCsv, config, logger, sourceBase, null);
+    }
+
+    /** 执行 Tracking，并在提供 Ground Truth 时输出分层评估与误差归因。 */
+    public static TrackingResult run(Path detectionCsv,
+                                     TrackingConfig config,
+                                     SptLogger logger,
+                                     String sourceBase,
+                                     Path groundTruthCsv) throws Exception {
         if (detectionCsv == null) {
             throw new IllegalArgumentException("Detection CSV is null.");
         }
@@ -87,7 +102,56 @@ public final class TrackingService {
         log.log("Tracks → " + tracksPath);
         log.log("Metrics → " + metricsPath);
 
+        EvaluationResult evaluation = null;
+        Path evaluationPath = null;
+        Path effectiveTruth = groundTruthCsv != null
+                && java.nio.file.Files.isRegularFile(groundTruthCsv)
+                ? groundTruthCsv : truthPath;
+        if (java.nio.file.Files.isRegularFile(effectiveTruth)) {
+            GroundTruth truth = GroundTruthCsv.read(effectiveTruth);
+            EvaluationResult trackingBase = TrackingEvaluator.evaluate(
+                    result, truth, config.maxDisplacement);
+            evaluation = TrackingEvaluator.withLegacyMetrics(
+                    trackingBase, metrics);
+            EvaluationResult ablation = ErrorAttribution.evaluatePerfectUpstream(
+                    truth, config, config.maxDisplacement);
+            for (java.util.Map.Entry<String, Double> e
+                    : ablation.metrics.entrySet()) {
+                evaluation = appendMetric(evaluation,
+                        e.getKey(), e.getValue().doubleValue());
+            }
+            evaluationPath = dir.resolve(
+                    SimulationOutputPaths.evaluationCsvName(base));
+            EvaluationCsv.write(evaluationPath, evaluation,
+                    java.util.Arrays.asList(
+                            "module=Tracking",
+                            "source=" + detectionCsv.getFileName().toString()));
+            for (String line : evaluation.summaryLines) {
+                log.log(line);
+            }
+            for (String line : ablation.summaryLines) {
+                log.log(line);
+            }
+            log.log("Evaluation → " + evaluationPath);
+        }
+
         List<Track> tracks = result.tracks;
-        return new TrackingResult(tracks, metrics, tracksPath, metricsPath, summary);
+        return new TrackingResult(tracks, metrics, tracksPath, metricsPath,
+                summary, evaluation, evaluationPath);
+    }
+
+    private static EvaluationResult appendMetric(EvaluationResult source,
+            String name, double value) {
+        EvaluationResult.Builder builder =
+                EvaluationResult.builder(source.module)
+                        .groundTruthAvailable(source.groundTruthAvailable);
+        for (java.util.Map.Entry<String, Double> e : source.metrics.entrySet()) {
+            builder.metric(e.getKey(), e.getValue().doubleValue());
+        }
+        builder.metric(name, value);
+        for (String line : source.summaryLines) {
+            builder.summary(line);
+        }
+        return builder.build();
     }
 }

@@ -217,7 +217,8 @@ public class DenoisePanel extends JPanel {
 
         TaskRunner.run(this, button, logger, "Denoise", progress,
                 sink -> DenoiseService.run(inputImage, config, outputDir, logger,
-                        SimulationOutputPaths.sourceBaseForDenoise(sourcePath), sink),
+                        SimulationOutputPaths.sourceBaseForDenoise(sourcePath),
+                        sink, workingSet.groundTruth()),
                 result -> onFinished(result));
     }
 
