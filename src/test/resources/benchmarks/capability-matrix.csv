@@ -1,0 +1,8 @@
+# Phase 4 capability matrix
+# version=1.7.0-phase4
+#L0 minimums={denoise.peak_retention=0.8, denoise.noise_reduction_factor=1.05, detection.precision=0.9, detection.recall=0.9, tracking.completeness=0.8, tracking.purity=0.8} maximums={detection.mean_localization_error_px=1.0, tracking.identity_switch_rate=0.05} L1 minimums={denoise.peak_retention=0.6, denoise.noise_reduction_factor=1.02, detection.precision=0.5, detection.recall=0.5, tracking.completeness=0.3, tracking.purity=0.5} maximums={detection.mean_localization_error_px=3.0, tracking.identity_switch_rate=0.85} L2 minimums={denoise.peak_retention=0.4, detection.precision=0.2, detection.recall=0.2, tracking.completeness=0.1, tracking.purity=0.2} maximums={detection.mean_localization_error_px=5.0, tracking.identity_switch_rate=0.75} L3 minimums={detection.precision=0.05, detection.recall=0.05, tracking.completeness=0.02, tracking.purity=0.05} maximums={detection.mean_localization_error_px=8.0, tracking.identity_switch_rate=0.8} 
+algorithm_version,level,passed,total,all_passed
+1.7.0-phase4,L0,2,2,true
+1.7.0-phase4,L1,2,2,true
+1.7.0-phase4,L2,2,2,true
+1.7.0-phase4,L3,2,2,true

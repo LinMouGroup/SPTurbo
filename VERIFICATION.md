@@ -46,6 +46,9 @@
 3. **静态检查 / lint 必须 0 error**（`read_lints` 或 IDE 检查）后才能部署。
 4. **关键算法做独立复现对拍**：定向漂移用闭式解对拍（`TrajectoryGeneratorTest`）；新增复杂算法须同样处理。
 5. **`mvn test` 必须通过**后才能提交 / 部署。
+6. **Phase 4 基准回归必须通过**：改动 `com.spturbo.*` 后运行
+   `mvn test -Dtest=BenchmarkRegressionTest,BenchmarkHoldoutTest`；黄金真值、回归快照与能力矩阵
+   不得在未记录理由的情况下更新。
 
 ---
 
@@ -103,6 +106,18 @@
 
 这一步无法被测试替代，但已被前几条大幅缩小范围：机械化错误由测试拦截，人只需确认领域规则与抽看结果。
 
+### Phase 4 校准与抽检记录
+
+- `RealDataCalibrator.estimate(ImagePlus)` 从真实图像估计背景、噪声、PSF sigma 与峰值强度，
+  `RealDataCalibrator.applyTo(SimulationConfig, Result)` 只把这些值回填为模拟器参数起点；
+  AI 不得把校准结果直接当作领域真相，必须由人确认后写入默认范围。
+- 每次真实数据抽检须记录：图像栈名称 / 采集日期、使用的校准 CSV、Denoise / Detection / Tracking
+  参数、上面六条人工检查项的结论与确认人。抽检清单与 `-evaluation.csv` / `-ablation.csv` 指标
+  并列保存；指标通过不等于人工抽检通过。
+- `BenchmarkThresholds` 的 L0–L3 门槛是工程回归基线，不替代真实实验判据。修改门槛必须在
+  `capability-matrix.csv` 重新生成并记录理由；PSF / SNR / 密度 / 运动速度相关的门槛必须由人确认。
+- 留出集（`holdout=true`）只用于最终验收，不得用于选择算法参数；调参只能在 tuning 场景上进行。
+
 ---
 
 ## 5. 现有测试位置
@@ -130,7 +145,12 @@
 - `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，Detection / Tracking 的 `Parameter Setup` 组与操作按钮顺序（`TRACK` → `Show Tracks`），Simulated Data 保留滚动区与 SIMULATE 按钮。
 - `src/test/java/com/spturbo/gui/RoiEnablerTest.java`：轨迹叠加结构自检，验证尾迹按帧累积、不提前显示未来帧、不绘制十字点标记、gap link 使用虚线。
 - `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过、Denoise/Detection/Tracking Service 集成与 source-centric 文件名自验证。
-- 运行方式：`mvn test`（JUnit 4 + surefire）。
+- `src/test/java/com/spturbo/evaluation/RealDataCalibratorTest.java`：真实数据校准合成数据自验证（背景 / 噪声 / PSF sigma / 峰值估计、模拟器参数回填、CSV 格式、非法输入）。
+- `src/test/java/com/spturbo/benchmark/BenchmarkCatalogTest.java`：场景目录结构、固定 seed、留出标记与资源可读性自验证。
+- `src/test/java/com/spturbo/benchmark/BenchmarkRunnerTest.java`：黄金真值逐字节一致、重复运行确定性与产物存在性自验证。
+- `src/test/java/com/spturbo/benchmark/BenchmarkRegressionTest.java`：全套场景对回归快照、L0–L3 门槛与能力矩阵的一致性自验证。
+- `src/test/java/com/spturbo/benchmark/BenchmarkHoldoutTest.java`：留出场景最终验收自验证。
+- 运行方式：`mvn test`（JUnit 4 + surefire）；基准专项用 `mvn test -Dtest=BenchmarkRegressionTest,BenchmarkHoldoutTest` 或 `run-benchmarks.bat`。
 
 ---
 

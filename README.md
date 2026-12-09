@@ -1,6 +1,8 @@
 # 项目：SPTurbo
 
 > **⚠ 强制阅读（AI 会话）**：读完本 README 后，**必须立即继续阅读并严格遵守** [`VERIFICATION.md`](./VERIFICATION.md)（验证分层、强制机械化测试、领域规则由人确认）。凡改动 `com.spturbo.*` 前，须先读完本文件与 `VERIFICATION.md` 并遵守其全部约定；**不得仅凭本 README 开工**。
+>
+> 读完上述两份文件后，继续阅读 [`AI_ONBOARDING.md`](./AI_ONBOARDING.md)：它记录仅靠代码读不出来的产品意图、决策历史、当前缺口与待确认项。
 
 SPTurbo 是一个基于 Maven 标准目录结构的小型 Java 项目，主要源码位于 `src/main/java`，构建结果输出到 `target/`。
 它是一个 ImageJ 1.x 插件，菜单入口为 `Plugins > SPTurbo`。当前已实现 **Simulated Data**、**Denoise**、**Detection** 与 **Tracking** 四个面板；
@@ -18,6 +20,8 @@ spt/
     ├── main/
     │   ├── java/com/spturbo/
     │   │   ├── SPTurbo_.java             # IJ1 插件入口
+    │   │   ├── benchmark/                # Phase 4 基准集、回归快照、能力矩阵
+    │   │   ├── evaluation/               # Phase 3 分层评估与 Phase 4 真实数据校准
     │   │   ├── api/
     │   │   │   ├── DenoiseConfig.java / DetectionConfig.java / TrackingConfig.java
     │   │   │   ├── DenoiseResult.java / DetectionResult.java / TrackingResult.java
@@ -53,6 +57,8 @@ spt/
     │   └── resources/plugins.config      # IJ1 菜单注册
     └── test/java/com/spturbo/
         ├── api/ConfigTest.java
+        ├── benchmark/                    # 基准回归、留出集与黄金数据自检
+        ├── evaluation/                   # 分层评估与真实数据校准
         ├── service/ServiceCsvTest.java
         └── model/
             ├── DenoiseProcessorTest.java
@@ -101,6 +107,45 @@ Detection 在图像副本上用黄色圆圈标出检测点。Detection 面板的
 
 P2 项目尚未实现；实现前必须先更新 `VERIFICATION.md` 并补充对应合成数据测试。
 
+## Phase 4：基准集、回归与真实校准
+
+Phase 4 已落地，基础设施位于 `com.spturbo.benchmark` 与 `src/test/resources/benchmarks/`：
+
+- `scenarios.csv`：固定种子场景清单。每个难度有一个调参场景和一个 `holdout=true` 留出场景。
+- `golden/<scenario>-groundtruth.csv`：固定种子的多层真值黄金数据。测试逐字节比对，防止模拟器漂移。
+- `regression-snapshot.csv`：三段流水线（Denoise / Detection / Tracking）加消融层的指标快照，绝对容差 `1e-4`。
+- `capability-matrix.csv`：算法版本 `1.7.0-phase4` 在 L0–L3 各级别的通过数。
+
+**L0–L3 是数据集难度**（单粒子理想 → 少粒子中等噪声 → 高密度/闪烁/亮度不均 → 低 SNR/背景梯度/漂移），
+与 `ErrorAttribution` 中 L0/L1/L2 的误差归因层不是同一概念。
+
+一键跑全套基准（日常回归）：
+
+```powershell
+.\run-benchmarks.bat
+```
+
+或：
+
+```bash
+mvn test -Dtest=BenchmarkRegressionTest,BenchmarkHoldoutTest
+```
+
+`BenchmarkRegressionTest` 运行全部场景并同时检查快照、门槛与能力矩阵；`BenchmarkHoldoutTest`
+只运行留出场景。留出场景只用于最终验收，**不得用于调参**。任何门槛都属于工程回归基线，
+PSF / SNR / 密度 / 运动速度是否符合实验仍需人按 `VERIFICATION.md` §4 确认。
+
+有意修改算法后，用 `BenchmarkArtifacts` 重新生成黄金数据与快照（会运行全部场景）：
+
+```powershell
+mvn -q exec:java '-Dexec.mainClass=com.spturbo.benchmark.BenchmarkArtifacts' '-Dexec.args=all'
+```
+
+真实数据校准由 `com.spturbo.evaluation.RealDataCalibrator` 完成：从图像栈估计背景、噪声、
+PSF sigma 与峰值强度，输出 `EvaluationCsv` 格式的 `<base>-calibration.csv`；
+`RealDataCalibrator.applyTo(config, result)` 把这些值回填为模拟器参数起点。
+校准结果必须由用户在真实 SPT 图像上复核后才能作为默认范围。
+
 ## 快速开始
 
 1. 克隆或下载仓库到本地。
@@ -148,6 +193,12 @@ Windows:
 ```bash
 mvn test
 mvn clean package
+```
+
+Phase 4 改动还需运行全套基准：
+
+```bash
+mvn test -Dtest=BenchmarkRegressionTest,BenchmarkHoldoutTest
 ```
 
 - 非平凡计算（轨迹生成、去噪、检测、追踪）必须有合成数据单测

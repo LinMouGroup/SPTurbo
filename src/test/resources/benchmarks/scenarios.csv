@@ -1,0 +1,11 @@
+# Phase 4 benchmark scenario manifest
+# tuning scenarios are used for regression; holdout only for final acceptance
+scenario_id,level,seed,holdout,resolution,frames,particles,snr,background,drift_x_px,drift_y_px,brightness_min,brightness_max,models
+L0_ideal,L0,41001,false,40,10,1,20.000,0.000,0.000,0.000,1.000,1.000,STATIONARY
+L0_holdout,L0,41002,true,40,10,1,18.000,0.000,0.000,0.000,1.000,1.000,STATIONARY
+L1_moderate,L1,42001,false,40,12,4,8.000,20.000,0.000,0.000,0.800,1.200,BROWNIAN+DIRECTED
+L1_holdout,L1,42002,true,40,12,5,9.000,25.000,0.000,0.000,0.800,1.200,BROWNIAN+CONFINED
+L2_crowded,L2,43001,false,48,14,12,7.000,40.000,0.000,0.000,0.400,2.000,BROWNIAN+BLINKING+MULTISTATE
+L2_holdout,L2,43002,true,48,14,10,7.500,35.000,0.000,0.000,0.500,1.800,BROWNIAN+BLINKING+CTRW
+L3_low_snr,L3,44001,false,48,14,8,3.500,150.000,0.150,0.100,0.500,1.600,BROWNIAN+BLINKING
+L3_holdout,L3,44002,true,48,14,7,3.800,140.000,0.200,0.050,0.600,1.500,BROWNIAN+DIRECTED
