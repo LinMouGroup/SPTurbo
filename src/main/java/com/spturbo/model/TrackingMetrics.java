@@ -1,8 +1,6 @@
 package com.spturbo.model;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -10,7 +8,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * Tracking V1 评估指标。
@@ -76,13 +73,32 @@ public final class TrackingMetrics {
             return basic;
         }
 
-        Map<Integer, Map<Integer, double[]>> truth = readGroundTruth(groundTruthCsv);
-        if (truth.isEmpty()) {
+        GroundTruth truth = GroundTruthCsv.read(groundTruthCsv);
+        if (truth.observations.isEmpty()) {
+            return basic;
+        }
+
+        Map<Integer, Map<Integer, double[]>> visibleTruth =
+                new HashMap<Integer, Map<Integer, double[]>>();
+        for (GroundTruth.Observation o : truth.observations) {
+            if (!o.visible) {
+                continue;
+            }
+            Map<Integer, double[]> frames = visibleTruth.get(
+                    Integer.valueOf(o.particleIndex));
+            if (frames == null) {
+                frames = new HashMap<Integer, double[]>();
+                visibleTruth.put(Integer.valueOf(o.particleIndex), frames);
+            }
+            frames.put(Integer.valueOf(o.frame),
+                    new double[]{o.obsXpx, o.obsYpx});
+        }
+        if (visibleTruth.isEmpty()) {
             return basic;
         }
 
         int totalGtFrames = 0;
-        for (Map<Integer, double[]> frames : truth.values()) {
+        for (Map<Integer, double[]> frames : visibleTruth.values()) {
             totalGtFrames += frames.size();
         }
 
@@ -92,10 +108,12 @@ public final class TrackingMetrics {
             for (Track.Point point : track.points()) {
                 byFrame.put(point.spot.frame, point.spot);
             }
-            for (Map.Entry<Integer, Map<Integer, double[]>> particle : truth.entrySet()) {
+            for (Map.Entry<Integer, Map<Integer, double[]>> particle
+                    : visibleTruth.entrySet()) {
                 int overlap = 0;
                 double squaredError = 0.0;
-                for (Map.Entry<Integer, double[]> gtFrame : particle.getValue().entrySet()) {
+                for (Map.Entry<Integer, double[]> gtFrame
+                        : particle.getValue().entrySet()) {
                     TrackingSpot spot = byFrame.get(gtFrame.getKey());
                     if (spot == null) {
                         continue;
@@ -124,12 +142,12 @@ public final class TrackingMetrics {
         });
 
         boolean[] usedTrack = new boolean[result.tracks.size()];
-        boolean[] usedParticle = new boolean[truth.size()];
+        boolean[] usedParticle = new boolean[visibleTruth.size()];
         Map<Track, Integer> trackIndex = new HashMap<>();
         for (int i = 0; i < result.tracks.size(); i++) {
             trackIndex.put(result.tracks.get(i), i);
         }
-        List<Integer> particleIds = new ArrayList<>(truth.keySet());
+        List<Integer> particleIds = new ArrayList<>(visibleTruth.keySet());
         Map<Integer, Integer> particleIndex = new HashMap<>();
         for (int i = 0; i < particleIds.size(); i++) {
             particleIndex.put(particleIds.get(i), i);
@@ -161,70 +179,10 @@ public final class TrackingMetrics {
                 ? 0.0 : (double) coveredFrames / pointsInMatchedTracks;
 
         return new TrackingMetrics(true, basic.totalSpots, basic.acceptedTracks,
-                basic.filteredTracks, basic.meanTrackLength, truth.size(),
+                basic.filteredTracks, basic.meanTrackLength,
+                visibleTruth.size(),
                 matched, result.tracks.size() - matched, meanRmse,
                 completeness, purity);
-    }
-
-    private static Map<Integer, Map<Integer, double[]>> readGroundTruth(Path path)
-            throws IOException {
-        Map<Integer, Map<Integer, double[]>> truth =
-                new TreeMap<Integer, Map<Integer, double[]>>();
-        try (BufferedReader reader = Files.newBufferedReader(
-                path, StandardCharsets.UTF_8)) {
-            String line;
-            do {
-                line = reader.readLine();
-            } while (line != null
-                    && (line.trim().isEmpty() || line.startsWith("#")));
-            if (line == null) {
-                return truth;
-            }
-            Map<String, Integer> columns = indexColumns(line);
-            int particleCol = require(columns, "particle_index");
-            int frameCol = require(columns, "frame");
-            int xCol = require(columns, "obs_x_px");
-            int yCol = require(columns, "obs_y_px");
-
-            while ((line = reader.readLine()) != null) {
-                if (line.trim().isEmpty() || line.startsWith("#")) {
-                    continue;
-                }
-                String[] parts = line.split(",", -1);
-                if (parts.length <= Math.max(Math.max(particleCol, frameCol),
-                        Math.max(xCol, yCol))) {
-                    continue;
-                }
-                int particle = Integer.parseInt(parts[particleCol].trim());
-                int frame = Integer.parseInt(parts[frameCol].trim());
-                double x = Double.parseDouble(parts[xCol].trim());
-                double y = Double.parseDouble(parts[yCol].trim());
-                Map<Integer, double[]> frames = truth.get(particle);
-                if (frames == null) {
-                    frames = new TreeMap<>();
-                    truth.put(particle, frames);
-                }
-                frames.put(frame, new double[]{x, y});
-            }
-        }
-        return truth;
-    }
-
-    private static Map<String, Integer> indexColumns(String header) {
-        Map<String, Integer> columns = new HashMap<>();
-        String[] parts = header.split(",", -1);
-        for (int i = 0; i < parts.length; i++) {
-            columns.put(parts[i].trim().toLowerCase(), i);
-        }
-        return columns;
-    }
-
-    private static int require(Map<String, Integer> columns, String name) {
-        Integer index = columns.get(name);
-        if (index == null) {
-            throw new IllegalArgumentException("Missing ground truth column: " + name);
-        }
-        return index;
     }
 
     private static final class Candidate {

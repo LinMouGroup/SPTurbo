@@ -1,5 +1,7 @@
 package com.spturbo.model;
 
+import java.util.Random;
+
 /**
  * 受限扩散轨迹生成器。
  *
@@ -19,9 +21,14 @@ public class ConfinedGenerator extends TrajectoryGenerator {
         super(pConfig, frames, dt);
     }
 
+    public ConfinedGenerator(ParticleConfig pConfig, int frames, double dt,
+            Random rand) {
+        super(pConfig, frames, dt, rand);
+    }
+
     @Override
     public double[][] generate() {
-        double D = 1.0; // 受限扩散中 D 由约束半径主导
+        double D = pConfig.brownianD;
         double R = pConfig.confinedR;
         boolean hardBoundary = pConfig.confinedHardBoundary;
 
@@ -32,8 +39,8 @@ public class ConfinedGenerator extends TrajectoryGenerator {
         traj[1][0] = 0;
 
         for (int f = 1; f < frames; f++) {
-            double nx = traj[0][f - 1] + sigma * RAND.nextGaussian();
-            double ny = traj[1][f - 1] + sigma * RAND.nextGaussian();
+            double nx = traj[0][f - 1] + sigma * rand.nextGaussian();
+            double ny = traj[1][f - 1] + sigma * rand.nextGaussian();
 
             if (hardBoundary) {
                 double dist = Math.sqrt(nx * nx + ny * ny);

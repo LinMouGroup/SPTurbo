@@ -13,8 +13,8 @@ import java.util.Random;
  */
 public abstract class TrajectoryGenerator {
 
-    /** 共享随机数生成器 */
-    protected static final Random RAND = new Random();
+    /** 本次生成使用的随机数生成器 */
+    protected final Random rand;
 
     /** 粒子运动配置 */
     protected final ParticleConfig pConfig;
@@ -26,16 +26,33 @@ public abstract class TrajectoryGenerator {
     protected final double dt;
 
     /**
-     * 构造轨迹生成器。
+     * 构造轨迹生成器，使用系统熵初始化的随机源。
      *
      * @param pConfig 粒子运动配置
      * @param frames  总帧数
      * @param dt      时间步长 (s)
      */
     protected TrajectoryGenerator(ParticleConfig pConfig, int frames, double dt) {
+        this(pConfig, frames, dt, new Random());
+    }
+
+    /**
+     * 构造轨迹生成器，使用调用方注入的随机源。
+     *
+     * @param pConfig 粒子运动配置
+     * @param frames  总帧数
+     * @param dt      时间步长 (s)
+     * @param rand    随机数生成器
+     */
+    protected TrajectoryGenerator(ParticleConfig pConfig, int frames, double dt,
+            Random rand) {
+        if (pConfig == null || rand == null) {
+            throw new IllegalArgumentException("Particle config and random are required.");
+        }
         this.pConfig = pConfig;
         this.frames = frames;
         this.dt = dt;
+        this.rand = rand;
     }
 
     /**
@@ -44,6 +61,16 @@ public abstract class TrajectoryGenerator {
      * @return double[2][frames] 轨迹，[0]=x 坐标 (nm)，[1]=y 坐标 (nm)
      */
     public abstract double[][] generate();
+
+    /**
+     * 返回指定帧的运动状态，供 Ground Truth 记录。
+     *
+     * @param frame 帧号，从 1 开始
+     * @return 状态名，默认 {@link GroundTruth#STATE_DEFAULT}
+     */
+    public String stateAt(int frame) {
+        return GroundTruth.STATE_DEFAULT;
+    }
 
     /**
      * 根据粒子配置创建对应的轨迹生成器实例。
@@ -55,15 +82,32 @@ public abstract class TrajectoryGenerator {
      */
     public static TrajectoryGenerator create(ParticleConfig pConfig,
             int frames, double dt) {
+        return create(pConfig, frames, dt, new Random());
+    }
+
+    /**
+     * 根据粒子配置创建生成器，并使用调用方注入的随机源。
+     *
+     * @param pConfig 粒子运动配置
+     * @param frames  总帧数
+     * @param dt      时间步长 (s)
+     * @param rand    随机数生成器
+     * @return 对应运动模型的轨迹生成器
+     */
+    public static TrajectoryGenerator create(ParticleConfig pConfig,
+            int frames, double dt, Random rand) {
+        if (rand == null) {
+            throw new IllegalArgumentException("Random is required.");
+        }
         switch (pConfig.model) {
-            case BROWNIAN:   return new BrownianGenerator(pConfig, frames, dt);
-            case DIRECTED:   return new DirectedGenerator(pConfig, frames, dt);
-            case CONFINED:   return new ConfinedGenerator(pConfig, frames, dt);
-            case CTRW:       return new CtrwGenerator(pConfig, frames, dt);
-            case MULTISTATE: return new MultiStateGenerator(pConfig, frames, dt);
-            case STATIONARY: return new StationaryGenerator(pConfig, frames, dt);
-            case BLINKING:   return new BlinkingGenerator(pConfig, frames, dt);
-            default:         return new BrownianGenerator(pConfig, frames, dt);
+            case BROWNIAN:   return new BrownianGenerator(pConfig, frames, dt, rand);
+            case DIRECTED:   return new DirectedGenerator(pConfig, frames, dt, rand);
+            case CONFINED:   return new ConfinedGenerator(pConfig, frames, dt, rand);
+            case CTRW:       return new CtrwGenerator(pConfig, frames, dt, rand);
+            case MULTISTATE: return new MultiStateGenerator(pConfig, frames, dt, rand);
+            case STATIONARY: return new StationaryGenerator(pConfig, frames, dt, rand);
+            case BLINKING:   return new BlinkingGenerator(pConfig, frames, dt, rand);
+            default:         return new BrownianGenerator(pConfig, frames, dt, rand);
         }
     }
 }

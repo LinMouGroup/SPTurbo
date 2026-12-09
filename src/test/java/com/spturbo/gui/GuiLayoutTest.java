@@ -106,6 +106,10 @@ public class GuiLayoutTest {
         Set<String> buttons = new HashSet<String>();
         collectButtons(panel, buttons);
         assertTrue("Missing SIMULATE button", buttons.contains("SIMULATE"));
+        assertTrue("Missing Preview button",
+                buttons.contains("Preview 1 Frame"));
+        assertTrue("Missing BATCH SWEEP button",
+                buttons.contains("BATCH SWEEP"));
     }
 
     private static void assertScrollableButtons(JPanel panel, String... labels) {

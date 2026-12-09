@@ -4,46 +4,70 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Test;
 
 /**
- * 轨迹 CSV 导出自验证：往返一致性、写失败传播与非法参数拒绝。
+ * Ground Truth CSV 导出与往返自验证。
  */
 public class TrajectoryExporterTest {
 
     @Test
-    public void saveCsvWritesHeaderAndRows() throws Exception {
-        Path dir = Files.createTempDirectory("spt-trajectory");
+    public void saveCsvWritesFullSchemaAndRoundTrips() throws Exception {
+        Path dir = Files.createTempDirectory("spt-gt");
         Path csv = dir.resolve("simulated_groundtruth.csv");
         try {
-            TrajectoryExporter.saveCsv(particles(),
-                    Collections.singletonList(trajectory()),
-                    Collections.singletonList(observations()),
-                    100.0, 10.0, csv);
+            GroundTruth truth = truth();
+            TrajectoryExporter.saveCsv(truth, csv);
 
-            List<String> lines = Files.readAllLines(csv, StandardCharsets.UTF_8);
+            List<String> lines = Files.readAllLines(csv);
+            assertTrue(lines.get(0).startsWith("# module=Simulation"));
+            assertTrue(lines.contains("# seed=20261209"));
+            assertTrue(lines.contains("# models=BROWNIAN,BLINKING"));
+            assertTrue(lines.contains(GroundTruthCsv.HEADER));
 
-            assertEquals("# === Simulation Parameters ===", lines.get(0));
-            assertEquals("# pixel_size_um=0.100000", lines.get(1));
-            assertEquals("# pixel_size_nm=100.00", lines.get(2));
-            assertEquals("# loc_error_um=0.010000", lines.get(3));
-            assertEquals("# loc_error_nm=10.00", lines.get(4));
-            assertEquals("# === Particle Model Assignments ===", lines.get(5));
-            assertEquals("# total particles: 1", lines.get(6));
-            assertTrue(lines.get(7).startsWith("# particle_1:"));
-            assertTrue(lines.get(7).contains("um^2/s"));
-            assertEquals("# === Trajectory Data ===", lines.get(8));
-            assertEquals("particle_index,frame,true_x_nm,true_y_nm,"
-                    + "obs_x_nm,obs_y_nm,obs_x_px,obs_y_px", lines.get(9));
-            assertEquals(13, lines.size());
-            assertEquals("1,1,0.00,0.00,50.00,50.00,0.50,0.50", lines.get(10));
-            assertEquals("1,3,200.00,0.00,250.00,50.00,2.50,0.50", lines.get(12));
+            GroundTruth read = GroundTruthCsv.read(csv);
+            assertEquals(20261209L, read.seed.longValue());
+            assertEquals(2, read.particleCount);
+            assertEquals(3, read.frames);
+            assertEquals(6, read.observations.size());
+            assertEquals(1.5, read.observations.get(0).psfSigmaPx, 1e-9);
+            assertEquals(0.0, read.observations.get(0).trueXnm, 1e-9);
+            assertTrue(read.observations.get(0).visible);
+            assertEquals(GroundTruth.STATE_DEFAULT,
+                    read.observations.get(0).state);
+        } finally {
+            Files.deleteIfExists(csv);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    @Test
+    public void readHonorsVisibilityAndState() throws Exception {
+        Path dir = Files.createTempDirectory("spt-gt-visibility");
+        Path csv = dir.resolve("gt.csv");
+        try {
+            GroundTruth.Builder builder = GroundTruth.builder()
+                    .frames(1).particleCount(1).resolution(16)
+                    .pixelSizeNm(100).locErrorNm(10).snr(10).fps(100).dt(0.01)
+                    .noiseSigma(200).seed(1L)
+                    .selectedModels(Arrays.asList("MULTISTATE"));
+            builder.observation(GroundTruth.Observation.builder()
+                    .particleIndex(1).frame(1).motionModel("MULTISTATE")
+                    .state(GroundTruth.STATE_DIRECTED).visible(false)
+                    .trueXnm(0).trueYnm(0).obsXnm(100).obsYnm(200)
+                    .obsXpx(1).obsYpx(2).psfSigmaPx(1.5).intensity(2000)
+                    .build());
+            TrajectoryExporter.saveCsv(builder.build(), csv);
+
+            GroundTruth read = GroundTruthCsv.read(csv);
+            assertEquals(false, read.observations.get(0).visible);
+            assertEquals(GroundTruth.STATE_DIRECTED,
+                    read.observations.get(0).state);
         } finally {
             Files.deleteIfExists(csv);
             Files.deleteIfExists(dir);
@@ -52,62 +76,45 @@ public class TrajectoryExporterTest {
 
     @Test(expected = IOException.class)
     public void saveCsvPropagatesWriteFailure() throws Exception {
-        Path dir = Files.createTempDirectory("spt-trajectory-fail");
-        Path missing = dir.resolve("missing-dir")
-                .resolve("simulated_groundtruth.csv");
+        Path dir = Files.createTempDirectory("spt-gt-fail");
+        Path missing = dir.resolve("missing-dir").resolve("gt.csv");
         try {
-            TrajectoryExporter.saveCsv(particles(),
-                    Collections.singletonList(trajectory()),
-                    Collections.singletonList(observations()),
-                    100.0, missing);
+            TrajectoryExporter.saveCsv(truth(), missing);
         } finally {
             Files.deleteIfExists(dir);
         }
     }
 
     @Test(expected = IllegalArgumentException.class)
-    public void saveCsvRejectsMismatchedListSizes() throws Exception {
-        Path temp = Files.createTempFile("spt-invalid", ".csv");
+    public void readRejectsMissingHeader() throws Exception {
+        Path temp = Files.createTempFile("spt-empty-gt", ".csv");
         try {
-            TrajectoryExporter.saveCsv(particles(),
-                    Collections.singletonList(trajectory()),
-                    Collections.<double[][]>emptyList(), 100.0, temp);
+            GroundTruthCsv.read(temp);
         } finally {
             Files.deleteIfExists(temp);
         }
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void saveCsvRejectsNegativeLocalizationError() throws Exception {
-        Path temp = Files.createTempFile("spt-invalid", ".csv");
-        try {
-            TrajectoryExporter.saveCsv(particles(),
-                    Collections.singletonList(trajectory()),
-                    Collections.singletonList(observations()),
-                    100.0, -1.0, temp);
-        } finally {
-            Files.deleteIfExists(temp);
+    private static GroundTruth truth() {
+        GroundTruth.Builder builder = GroundTruth.builder()
+                .frames(3).particleCount(2).resolution(16)
+                .pixelSizeNm(100).locErrorNm(10).snr(10).fps(100).dt(0.01)
+                .noiseSigma(200).seed(20261209L)
+                .selectedModels(Arrays.asList("BROWNIAN", "BLINKING"));
+        for (int p = 1; p <= 2; p++) {
+            for (int f = 1; f <= 3; f++) {
+                builder.observation(GroundTruth.Observation.builder()
+                        .particleIndex(p).frame(f)
+                        .motionModel(p == 1 ? "BROWNIAN" : "BLINKING")
+                        .state(GroundTruth.STATE_DEFAULT)
+                        .visible(true)
+                        .trueXnm(0).trueYnm(0)
+                        .obsXnm(50).obsYnm(50)
+                        .obsXpx(0.5).obsYpx(0.5)
+                        .psfSigmaPx(1.5).intensity(2000)
+                        .build());
+            }
         }
-    }
-
-    private static List<ParticleConfig> particles() {
-        ParticleConfig particle = new ParticleConfig();
-        particle.model = MotionModel.BROWNIAN;
-        particle.brownianD = 1.23;
-        return Collections.singletonList(particle);
-    }
-
-    private static double[][] trajectory() {
-        return new double[][] {
-                { 0.0, 100.0, 200.0 },
-                { 0.0, 0.0, 0.0 }
-        };
-    }
-
-    private static double[][] observations() {
-        return new double[][] {
-                { 50.0, 150.0, 250.0 },
-                { 50.0, 50.0, 50.0 }
-        };
+        return builder.build();
     }
 }

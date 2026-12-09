@@ -27,7 +27,7 @@ public final class WorkingSet {
     private String source;
 
     private Path simulatedTiff;
-    private Path simulatedTrajectory;
+    private Path groundTruth;
     private Path denoisedTiff;
     private Path detectedSpots;
     private Path tracksCsv;
@@ -58,12 +58,12 @@ public final class WorkingSet {
         this.simulatedTiff = value;
     }
 
-    public synchronized Path simulatedTrajectory() {
-        return simulatedTrajectory;
+    public synchronized Path groundTruth() {
+        return groundTruth;
     }
 
-    public synchronized void setSimulatedTrajectory(Path value) {
-        this.simulatedTrajectory = value;
+    public synchronized void setGroundTruth(Path value) {
+        this.groundTruth = value;
     }
 
     public synchronized Path denoisedTiff() {
@@ -101,6 +101,7 @@ public final class WorkingSet {
     public synchronized String describe() {
         return "Source: " + sourceValue()
                 + " | Simulated: " + name(simulatedTiff)
+                + " | Ground Truth: " + name(groundTruth)
                 + " | Denoised: " + name(denoisedTiff)
                 + " | Detection: " + name(detectedSpots)
                 + " | Tracks: " + name(tracksCsv);
@@ -111,6 +112,7 @@ public final class WorkingSet {
         List<String> lines = new ArrayList<String>();
         lines.add(line("Source:", sourceValue()));
         lines.add(line("Simulated:", name(simulatedTiff)));
+        lines.add(line("Ground Truth:", name(groundTruth)));
         lines.add(line("Denoised:", name(denoisedTiff)));
         lines.add(line("Detection:", name(detectedSpots)));
         lines.add(line("Tracks:", name(tracksCsv)));

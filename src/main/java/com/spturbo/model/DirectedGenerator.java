@@ -1,5 +1,7 @@
 package com.spturbo.model;
 
+import java.util.Random;
+
 /**
  * 定向运动轨迹生成器。
  *
@@ -13,6 +15,11 @@ public class DirectedGenerator extends TrajectoryGenerator {
 
     public DirectedGenerator(ParticleConfig pConfig, int frames, double dt) {
         super(pConfig, frames, dt);
+    }
+
+    public DirectedGenerator(ParticleConfig pConfig, int frames, double dt,
+            Random rand) {
+        super(pConfig, frames, dt, rand);
     }
 
     @Override
@@ -29,8 +36,8 @@ public class DirectedGenerator extends TrajectoryGenerator {
         traj[0][0] = 0;
         traj[1][0] = 0;
         for (int f = 1; f < frames; f++) {
-            traj[0][f] = traj[0][f - 1] + vx + sigma * RAND.nextGaussian();
-            traj[1][f] = traj[1][f - 1] + vy + sigma * RAND.nextGaussian();
+            traj[0][f] = traj[0][f - 1] + vx + sigma * rand.nextGaussian();
+            traj[1][f] = traj[1][f - 1] + vy + sigma * rand.nextGaussian();
         }
         return traj;
     }

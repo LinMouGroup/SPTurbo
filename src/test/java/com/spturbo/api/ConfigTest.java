@@ -68,6 +68,7 @@ public class ConfigTest {
         ws.setRunId("20261203_142017");
         ws.setSource("sim_20261203_142017_data");
         ws.setSimulatedTiff(Paths.get("sim_20261203_142017_data.tif"));
+        ws.setGroundTruth(Paths.get("sim_20261203_142017_groundtruth.csv"));
         ws.setDenoisedTiff(Paths.get(
                 "sim_20261203_142017_data-denoised.tif"));
         ws.setDetectedSpots(Paths.get(
@@ -76,18 +77,20 @@ public class ConfigTest {
 
         List<String> lines = ws.describeLines();
 
-        assertEquals(5, lines.size());
+        assertEquals(6, lines.size());
         assertTrue(lines.get(0).startsWith("Source:"));
         assertTrue(lines.get(0).contains("sim_20261203_142017_data"));
         assertFalse(lines.get(0).contains("mixed"));
         assertTrue(lines.get(1).startsWith("Simulated:"));
         assertTrue(lines.get(1).contains("sim_20261203_142017_data.tif"));
-        assertTrue(lines.get(2).startsWith("Denoised:"));
-        assertTrue(lines.get(2).contains("-denoised.tif"));
-        assertTrue(lines.get(3).startsWith("Detection:"));
-        assertTrue(lines.get(3).contains("-detection.csv"));
-        assertTrue(lines.get(4).startsWith("Tracks:"));
-        assertTrue(lines.get(4).contains("-tracks.csv"));
+        assertTrue(lines.get(2).startsWith("Ground Truth:"));
+        assertTrue(lines.get(2).contains("_groundtruth.csv"));
+        assertTrue(lines.get(3).startsWith("Denoised:"));
+        assertTrue(lines.get(3).contains("-denoised.tif"));
+        assertTrue(lines.get(4).startsWith("Detection:"));
+        assertTrue(lines.get(4).contains("-detection.csv"));
+        assertTrue(lines.get(5).startsWith("Tracks:"));
+        assertTrue(lines.get(5).contains("-tracks.csv"));
         for (String line : lines) {
             assertFalse(line.contains("|"));
         }

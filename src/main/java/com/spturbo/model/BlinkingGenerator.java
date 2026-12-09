@@ -1,5 +1,7 @@
 package com.spturbo.model;
 
+import java.util.Random;
+
 /**
  * 闪烁粒子轨迹生成器。
  *
@@ -15,8 +17,13 @@ public class BlinkingGenerator extends TrajectoryGenerator {
         super(pConfig, frames, dt);
     }
 
+    public BlinkingGenerator(ParticleConfig pConfig, int frames, double dt,
+            Random rand) {
+        super(pConfig, frames, dt, rand);
+    }
+
     @Override
     public double[][] generate() {
-        return new BrownianGenerator(pConfig, frames, dt).generate();
+        return new BrownianGenerator(pConfig, frames, dt, rand).generate();
     }
 }

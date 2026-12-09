@@ -1,5 +1,7 @@
 package com.spturbo.model;
 
+import java.util.Random;
+
 /**
  * 静止粒子轨迹生成器。
  *
@@ -13,6 +15,11 @@ public class StationaryGenerator extends TrajectoryGenerator {
 
     public StationaryGenerator(ParticleConfig pConfig, int frames, double dt) {
         super(pConfig, frames, dt);
+    }
+
+    public StationaryGenerator(ParticleConfig pConfig, int frames, double dt,
+            Random rand) {
+        super(pConfig, frames, dt, rand);
     }
 
     @Override
