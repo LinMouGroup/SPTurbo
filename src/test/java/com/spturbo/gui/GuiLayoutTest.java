@@ -17,6 +17,7 @@ import java.util.Set;
 import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.border.TitledBorder;
 
 import org.junit.Test;
@@ -112,6 +113,25 @@ public class GuiLayoutTest {
                 buttons.contains("BATCH SWEEP"));
     }
 
+    @Test
+    public void simulatedDataHasThreeTopLevelTabs() {
+        JTabbedPane tabs = findTabbedPane(new SimulatedDataPanel(), 3);
+        assertNotNull("Expected three top-level tabs", tabs);
+        assertEquals("Generate", tabs.getTitleAt(0));
+        assertEquals("Batch Sweep", tabs.getTitleAt(1));
+        assertEquals("Presets", tabs.getTitleAt(2));
+    }
+
+    @Test
+    public void simulatedDataGenerateHasThreeSubTabs() {
+        JTabbedPane main = findTabbedPane(new SimulatedDataPanel(), 3);
+        JTabbedPane sub = findTabbedPane(main.getComponentAt(0), 3);
+        assertNotNull("Expected three sub-tabs in Generate", sub);
+        assertEquals("Basic", sub.getTitleAt(0));
+        assertEquals("Imaging Physics", sub.getTitleAt(1));
+        assertEquals("Motion Models", sub.getTitleAt(2));
+    }
+
     private static void assertScrollableButtons(JPanel panel, String... labels) {
         Component center = ((BorderLayout) panel.getLayout())
                 .getLayoutComponent(BorderLayout.CENTER);
@@ -168,6 +188,25 @@ public class GuiLayoutTest {
         if (component instanceof Container) {
             for (Component child : ((Container) component).getComponents()) {
                 JPanel found = findPanelWithDirectButtons(child, labels);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JTabbedPane findTabbedPane(Component component,
+            int expectedTabCount) {
+        if (component instanceof JTabbedPane) {
+            JTabbedPane tabs = (JTabbedPane) component;
+            if (tabs.getTabCount() == expectedTabCount) {
+                return tabs;
+            }
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                JTabbedPane found = findTabbedPane(child, expectedTabCount);
                 if (found != null) {
                     return found;
                 }
