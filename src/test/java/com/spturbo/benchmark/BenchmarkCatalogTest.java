@@ -41,7 +41,7 @@ public class BenchmarkCatalogTest {
         SimulationConfig second = scenario.newSimulationConfig();
         assertFalse(first == second);
         assertEquals(Long.valueOf(43001L), first.seed);
-        assertEquals(12, first.particleCount);
+        assertEquals(20, first.particleCount);
         assertEquals(3, first.selectedModels.size());
         first.particles.add(null);
         assertTrue(second.particles.isEmpty());

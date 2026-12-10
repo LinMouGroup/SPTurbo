@@ -31,9 +31,6 @@ public final class WorkingSet {
     private Path denoisedTiff;
     private Path detectedSpots;
     private Path tracksCsv;
-    private Path metricsCsv;
-    private Path evaluationCsv;
-    private Path ablationCsv;
 
     public synchronized String runId() {
         return runId;
@@ -92,39 +89,13 @@ public final class WorkingSet {
         this.tracksCsv = value;
     }
 
-    public synchronized Path metricsCsv() {
-        return metricsCsv;
-    }
-
-    public synchronized void setMetricsCsv(Path value) {
-        this.metricsCsv = value;
-    }
-
-    public synchronized Path evaluationCsv() {
-        return evaluationCsv;
-    }
-
-    public synchronized void setEvaluationCsv(Path value) {
-        this.evaluationCsv = value;
-    }
-
-    public synchronized Path ablationCsv() {
-        return ablationCsv;
-    }
-
-    public synchronized void setAblationCsv(Path value) {
-        this.ablationCsv = value;
-    }
-
     public synchronized String describe() {
         return "Source: " + sourceValue()
                 + " | Simulated: " + name(simulatedTiff)
                 + " | Ground Truth: " + name(groundTruth)
                 + " | Denoised: " + name(denoisedTiff)
                 + " | Detection: " + name(detectedSpots)
-                + " | Tracks: " + name(tracksCsv)
-                + " | Evaluation: " + name(evaluationCsv)
-                + " | Ablation: " + name(ablationCsv);
+                + " | Tracks: " + name(tracksCsv);
     }
 
     /** 返回逐行 Working Set 状态，供 GUI 多行显示。 */
@@ -136,8 +107,6 @@ public final class WorkingSet {
         lines.add(line("Denoised:", name(denoisedTiff)));
         lines.add(line("Detection:", name(detectedSpots)));
         lines.add(line("Tracks:", name(tracksCsv)));
-        lines.add(line("Evaluation:", name(evaluationCsv)));
-        lines.add(line("Ablation:", name(ablationCsv)));
         return Collections.unmodifiableList(lines);
     }
 

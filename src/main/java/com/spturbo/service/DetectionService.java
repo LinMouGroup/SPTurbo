@@ -5,7 +5,6 @@ import com.spturbo.api.DetectionResult;
 import com.spturbo.api.ProgressSink;
 import com.spturbo.api.SptLogger;
 import com.spturbo.evaluation.DetectionEvaluator;
-import com.spturbo.evaluation.EvaluationCsv;
 import com.spturbo.evaluation.EvaluationResult;
 import com.spturbo.model.FrameProgressSink;
 import com.spturbo.model.GroundTruth;
@@ -17,12 +16,14 @@ import com.spturbo.model.TrackingCsv;
 
 import ij.ImagePlus;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 /**
- * Detection 服务层：调度算法、写出带参数头的 CSV。
+ * Detection 服务层：调度算法、写出带参数与评估注释头的单个 CSV。
  *
  * @author SPTurbo 开发组
  * @since 1.6.0
@@ -56,7 +57,7 @@ public final class DetectionService {
         return run(input, config, outputDir, logger, sourceBase, sink, null);
     }
 
-    /** 执行检测，并在提供 Ground Truth 时输出分层评估 CSV。 */
+    /** 执行检测；有 Ground Truth 时把评估写入 CSV 注释头。 */
     public static DetectionResult run(ImagePlus input,
                                       DetectionConfig config,
                                       Path outputDir,
@@ -101,7 +102,18 @@ public final class DetectionService {
                 : SimulationOutputPaths.sourceBaseForDetection(sourceBase);
         Path csvPath = outputDir.resolve(
                 SimulationOutputPaths.detectionCsvName(base));
-        List<String> comments = Arrays.asList(
+
+        EvaluationResult evaluation = null;
+        if (groundTruthCsv != null && Files.isRegularFile(groundTruthCsv)) {
+            GroundTruth truth = GroundTruthCsv.read(groundTruthCsv);
+            evaluation = DetectionEvaluator.evaluate(
+                    spots, truth, config.nmsRadius);
+            for (String line : evaluation.summaryLines) {
+                out.publish(0, "Detection evaluation: " + line);
+            }
+        }
+
+        List<String> comments = new ArrayList<String>(Arrays.asList(
                 "SPTurbo " + TrackingCsv.VERSION,
                 "module=Detection",
                 "method=" + config.method.label(),
@@ -109,33 +121,15 @@ public final class DetectionService {
                 "sigma_max_px=" + config.sigmaMax,
                 "sigma_steps=" + config.sigmaSteps,
                 "snr_threshold=" + config.snrThreshold,
-                "nms_radius_px=" + config.nmsRadius);
+                "nms_radius_px=" + config.nmsRadius));
+        comments.addAll(EvaluationHeaderSupport.comments(evaluation));
         out.publish(0, "Writing detection CSV: " + csvPath);
         TrackingCsv.writeSpots(csvPath, spots, comments);
-
-        EvaluationResult evaluation = null;
-        Path evaluationPath = null;
-        if (groundTruthCsv != null
-                && java.nio.file.Files.isRegularFile(groundTruthCsv)) {
-            GroundTruth truth = GroundTruthCsv.read(groundTruthCsv);
-            evaluation = DetectionEvaluator.evaluate(
-                    spots, truth, config.nmsRadius);
-            evaluationPath = outputDir.resolve(
-                    SimulationOutputPaths.evaluationCsvName(base));
-            EvaluationCsv.write(evaluationPath, evaluation,
-                    java.util.Arrays.asList(
-                            "module=Detection",
-                            "source=" + input.getTitle()));
-            for (String line : evaluation.summaryLines) {
-                out.publish(0, line);
-            }
-            out.publish(0, "Evaluation → " + evaluationPath);
-        }
+        out.publish(0, "Evaluation embedded in detection CSV header.");
 
         String summary = "Detection finished: " + spots.size()
                 + " spot(s) → " + csvPath;
         out.publish(0, summary);
-        return new DetectionResult(spots, csvPath, summary,
-                evaluation, evaluationPath);
+        return new DetectionResult(spots, csvPath, summary, evaluation);
     }
 }

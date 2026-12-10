@@ -86,17 +86,17 @@ public final class BenchmarkCatalog {
         List<BenchmarkScenario> list = new ArrayList<BenchmarkScenario>();
         list.add(new BenchmarkScenario("L0_ideal", BenchmarkLevel.L0, 41001L, false,
                 () -> {
-                    SimulationConfig c = config(40, 10, 1, 20.0, 0.0,
+                    SimulationConfig c = config(256, 20, 5, 20.0, 0.0,
                             0.0, 0.0, 0.0, 0.0, 1.0, 1.0,
-                            MotionModel.STATIONARY);
+                            MotionModel.BROWNIAN);
                     c.locError = 0.0;
                     return c;
                 }, idealDenoise, idealDetection,
-                tracking(3.0, 0, 2)));
+                tracking(8.0, 0, 2)));
 
         list.add(new BenchmarkScenario("L0_holdout", BenchmarkLevel.L0, 41002L, true,
                 () -> {
-                    SimulationConfig c = config(40, 10, 1, 18.0, 0.0,
+                    SimulationConfig c = config(256, 20, 5, 18.0, 0.0,
                             0.0, 0.0, 0.0, 0.0, 1.0, 1.0,
                             MotionModel.STATIONARY);
                     c.locError = 0.0;
@@ -105,19 +105,19 @@ public final class BenchmarkCatalog {
                 tracking(3.0, 0, 2)));
 
         list.add(new BenchmarkScenario("L1_moderate", BenchmarkLevel.L1, 42001L, false,
-                () -> config(40, 12, 4, 8.0, 20.0, 0.0, 0.0, 0.0, 0.0,
+                () -> config(256, 20, 10, 8.0, 20.0, 0.0, 0.0, 0.0, 0.0,
                         0.8, 1.2, MotionModel.BROWNIAN, MotionModel.DIRECTED),
                 denoise, standardDetection,
                 tracking(8.0, 1, 3)));
 
         list.add(new BenchmarkScenario("L1_holdout", BenchmarkLevel.L1, 42002L, true,
-                () -> config(40, 12, 5, 9.0, 25.0, 0.0, 0.0, 0.0, 0.0,
+                () -> config(256, 20, 10, 9.0, 25.0, 0.0, 0.0, 0.0, 0.0,
                         0.8, 1.2, MotionModel.BROWNIAN, MotionModel.CONFINED),
                 denoise, standardDetection,
                 tracking(8.0, 1, 3)));
 
         list.add(new BenchmarkScenario("L2_crowded", BenchmarkLevel.L2, 43001L, false,
-                () -> blinkConfig(config(48, 14, 12, 7.0, 40.0, 0.0, 0.0,
+                () -> blinkConfig(config(256, 20, 20, 7.0, 40.0, 0.0, 0.0,
                         0.01, 0.10, 0.4, 2.0,
                         MotionModel.BROWNIAN, MotionModel.BLINKING,
                         MotionModel.MULTISTATE)),
@@ -125,7 +125,7 @@ public final class BenchmarkCatalog {
                 tracking(10.0, 1, 3)));
 
         list.add(new BenchmarkScenario("L2_holdout", BenchmarkLevel.L2, 43002L, true,
-                () -> blinkConfig(config(48, 14, 10, 7.5, 35.0, 0.0, 0.0,
+                () -> blinkConfig(config(256, 20, 20, 7.5, 35.0, 0.0, 0.0,
                         0.02, 0.15, 0.5, 1.8,
                         MotionModel.BROWNIAN, MotionModel.BLINKING,
                         MotionModel.CTRW)),
@@ -133,14 +133,14 @@ public final class BenchmarkCatalog {
                 tracking(10.0, 1, 3)));
 
         list.add(new BenchmarkScenario("L3_low_snr", BenchmarkLevel.L3, 44001L, false,
-                () -> lowSnrConfig(config(48, 14, 8, 3.5, 150.0, 0.15, 0.10,
+                () -> lowSnrConfig(config(256, 20, 15, 3.5, 150.0, 0.15, 0.10,
                         0.02, 0.15, 0.5, 1.6,
                         MotionModel.BROWNIAN, MotionModel.BLINKING)),
                 denoise, lowSnrDetection,
                 tracking(12.0, 2, 2)));
 
         list.add(new BenchmarkScenario("L3_holdout", BenchmarkLevel.L3, 44002L, true,
-                () -> lowSnrConfig(config(48, 14, 7, 3.8, 140.0, 0.20, 0.05,
+                () -> lowSnrConfig(config(256, 20, 15, 3.8, 140.0, 0.20, 0.05,
                         0.03, 0.10, 0.6, 1.5,
                         MotionModel.BROWNIAN, MotionModel.DIRECTED)),
                 denoise, lowSnrDetection,

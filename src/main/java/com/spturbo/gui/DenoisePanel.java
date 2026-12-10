@@ -7,6 +7,7 @@ import com.spturbo.api.SptLogger;
 import com.spturbo.api.WorkingSet;
 import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.service.DenoiseService;
+import com.spturbo.service.XlsxReportExporter;
 
 import ij.ImagePlus;
 import ij.io.Opener;
@@ -15,6 +16,7 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -51,6 +53,7 @@ public class DenoisePanel extends JPanel {
     private JTextField radiusField;
     private JCheckBox gaussianCheck;
     private JTextField sigmaField;
+    private JButton exportXlsxButton;
 
     public DenoisePanel() {
         this(new WorkingSet(), SptLogger.NO_OP);
@@ -85,8 +88,13 @@ public class DenoisePanel extends JPanel {
 
         JButton denoiseButton = new JButton("DENOISE");
         denoiseButton.addActionListener(e -> applyDenoise(denoiseButton));
+        exportXlsxButton = new JButton("Export XLSX Report");
+        exportXlsxButton.setName("exportXlsxReport");
+        exportXlsxButton.setEnabled(false);
+        exportXlsxButton.addActionListener(e -> exportXlsx());
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(denoiseButton);
+        buttonPanel.add(exportXlsxButton);
         mainPanel.add(buttonPanel);
 
         JScrollPane scrollPane = new JScrollPane(mainPanel);
@@ -224,12 +232,24 @@ public class DenoisePanel extends JPanel {
 
     private void onFinished(DenoiseResult result) {
         workingSet.setDenoisedTiff(result.outputPath);
-        if (result.evaluationPath != null) {
-            workingSet.setEvaluationCsv(result.evaluationPath);
-        }
+        exportXlsxButton.setEnabled(true);
         result.image.show();
         logger.log("Denoise output registered in Working Set: "
                 + result.outputPath);
+    }
+
+    private void exportXlsx() {
+        Path tiff = workingSet.denoisedTiff();
+        if (tiff == null || !Files.isRegularFile(tiff)) {
+            logger.log("ERROR: Denoise: No denoised TIFF available for XLSX export.");
+            return;
+        }
+        String base = SimulationOutputPaths.sourceBaseForDenoise(tiff);
+        Path output = tiff.resolveSibling(
+                SimulationOutputPaths.denoiseReportXlsxName(base));
+        TaskRunner.run(this, exportXlsxButton, logger, "Export XLSX Report",
+                () -> XlsxReportExporter.exportDenoise(tiff, output),
+                path -> logger.log("XLSX report → " + path));
     }
 
     private static JTextArea createSourceLabel() {

@@ -3,7 +3,6 @@ package com.spturbo.benchmark;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Random;
 
@@ -11,6 +10,8 @@ import com.spturbo.api.DenoiseResult;
 import com.spturbo.api.DetectionResult;
 import com.spturbo.api.SptLogger;
 import com.spturbo.api.TrackingResult;
+import com.spturbo.evaluation.EvaluationCsv;
+import com.spturbo.evaluation.EvaluationResult;
 import com.spturbo.model.GroundTruthCsv;
 import com.spturbo.model.SimulationConfig;
 import com.spturbo.model.SimulationEngine;
@@ -61,30 +62,31 @@ public final class BenchmarkRunner {
         DenoiseResult denoised = DenoiseService.run(
                 simulated.image, scenario.denoiseConfig, workDir,
                 SptLogger.NO_OP, base, null, truthCsv);
-        copyIfPresent(denoised.evaluationPath,
+        writeIfPresent(denoised.evaluation,
                 workDir.resolve(base + "-denoise-evaluation.csv"));
 
         DetectionResult detected = DetectionService.run(
                 denoised.image, scenario.detectionConfig, workDir,
                 SptLogger.NO_OP, base, null, truthCsv);
-        copyIfPresent(detected.evaluationPath,
+        writeIfPresent(detected.evaluation,
                 workDir.resolve(base + "-detection-evaluation.csv"));
 
         TrackingResult tracked = TrackingService.run(
                 detected.csvPath, scenario.trackingConfig,
                 SptLogger.NO_OP, base, truthCsv);
-        copyIfPresent(tracked.evaluationPath,
+        writeIfPresent(tracked.evaluation,
                 workDir.resolve(base + "-tracking-evaluation.csv"));
-        copyIfPresent(tracked.ablationPath,
+        writeIfPresent(tracked.ablation,
                 workDir.resolve(base + "-ablation.csv"));
 
         return new BenchmarkResult(scenario, denoised.evaluation,
                 detected.evaluation, tracked.evaluation, tracked.ablation);
     }
 
-    private static void copyIfPresent(Path source, Path target) throws IOException {
-        if (source != null && Files.isRegularFile(source)) {
-            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+    private static void writeIfPresent(EvaluationResult result,
+                                       Path target) throws IOException {
+        if (result != null) {
+            EvaluationCsv.write(target, result, null);
         }
     }
 }

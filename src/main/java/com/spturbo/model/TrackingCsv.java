@@ -16,8 +16,9 @@ import java.util.Map;
 /**
  * Tracking CSV 读写工具。
  *
- * <p>读取 Detection 输出的 detection CSV（base-detection.csv），
- * 写出 base-tracks.csv 与 base-metrics.csv。</p>
+ * <p>读取 Detection 输出的 detection CSV（base-detection.csv），或显式选择的
+ * ground truth CSV（perfect-detection ablation）；写出 base-tracks.csv 与
+ * base-metrics.csv。</p>
  *
  * @author SPTurbo 开发组
  * @since 1.5.0
@@ -30,6 +31,13 @@ public final class TrackingCsv {
     private TrackingCsv() {
     }
 
+    /**
+     * 读取 detection CSV，或显式选择的 ground truth CSV（perfect detection）。
+     *
+     * <p>detection CSV 使用 {@code x_px/y_px}；GT CSV 使用 {@code obs_x_px/obs_y_px}，
+     * 只保留 {@code visible=1} 的观测，sigma 取 {@code psf_sigma_px}，
+     * method 标记为 {@code GroundTruth}。</p>
+     */
     public static List<TrackingSpot> readSpots(Path path) throws IOException {
         List<TrackingSpot> spots = new ArrayList<>();
         try (BufferedReader reader = Files.newBufferedReader(
@@ -45,25 +53,37 @@ public final class TrackingCsv {
             }
             Map<String, Integer> columns = indexColumns(line);
             int frameCol = require(columns, "frame");
-            int xCol = require(columns, "x_px");
-            int yCol = require(columns, "y_px");
+            boolean groundTruth = isGroundTruthHeader(columns);
+            int xCol = require(columns, groundTruth ? "obs_x_px" : "x_px");
+            int yCol = require(columns, groundTruth ? "obs_y_px" : "y_px");
 
             while ((line = reader.readLine()) != null) {
                 if (line.trim().isEmpty() || line.startsWith("#")) {
                     continue;
                 }
                 String[] parts = line.split(",", -1);
+                if (groundTruth && optionalInt(parts, columns, "visible") == 0) {
+                    continue;
+                }
                 int frame = Integer.parseInt(parts[frameCol].trim());
                 double x = Double.parseDouble(parts[xCol].trim());
                 double y = Double.parseDouble(parts[yCol].trim());
-                spots.add(new TrackingSpot(frame, x, y,
-                        optionalDouble(parts, columns, "sigma_px"),
-                        optionalDouble(parts, columns, "amplitude"),
-                        optionalDouble(parts, columns, "background"),
-                        optionalDouble(parts, columns, "snr"),
-                        optionalDouble(parts, columns, "chi2"),
-                        optionalDouble(parts, columns, "response"),
-                        optionalString(parts, columns, "method")));
+                if (groundTruth) {
+                    spots.add(new TrackingSpot(frame, x, y,
+                            firstOptionalDouble(parts, columns,
+                                    "psf_sigma_px", "sigma_x_px", "sigma_px"),
+                            optionalDouble(parts, columns, "intensity"),
+                            0.0, 100.0, 0.0, 0.0, "GroundTruth"));
+                } else {
+                    spots.add(new TrackingSpot(frame, x, y,
+                            optionalDouble(parts, columns, "sigma_px"),
+                            optionalDouble(parts, columns, "amplitude"),
+                            optionalDouble(parts, columns, "background"),
+                            optionalDouble(parts, columns, "snr"),
+                            optionalDouble(parts, columns, "chi2"),
+                            optionalDouble(parts, columns, "response"),
+                            optionalString(parts, columns, "method")));
+                }
             }
         }
         return spots;
@@ -210,6 +230,24 @@ public final class TrackingCsv {
                 pw.println("# " + comment);
             }
         }
+    }
+
+    private static boolean isGroundTruthHeader(Map<String, Integer> columns) {
+        return columns.containsKey("obs_x_px") && columns.containsKey("obs_y_px")
+                && !columns.containsKey("x_px") && !columns.containsKey("y_px");
+    }
+
+    private static double firstOptionalDouble(String[] parts,
+                                              Map<String, Integer> columns,
+                                              String... names) {
+        for (String name : names) {
+            Integer index = columns.get(name);
+            if (index != null && index < parts.length
+                    && !parts[index].trim().isEmpty()) {
+                return Double.parseDouble(parts[index].trim());
+            }
+        }
+        return 0.0;
     }
 
     private static Map<String, Integer> indexColumns(String header) {

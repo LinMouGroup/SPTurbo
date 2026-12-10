@@ -158,6 +158,12 @@ public class SimulationOutputPathsTest {
                 SimulationOutputPaths.detectionCsvName(base));
         assertEquals("sim_20261203_142017_data-tracks.csv",
                 SimulationOutputPaths.tracksCsvName(base));
+        assertEquals("sim_20261203_142017_data-tracking-report.xlsx",
+                SimulationOutputPaths.trackingReportXlsxName(base));
+        assertEquals("sim_20261203_142017_data-detection-report.xlsx",
+                SimulationOutputPaths.detectionReportXlsxName(base));
+        assertEquals("sim_20261203_142017_data-denoise-report.xlsx",
+                SimulationOutputPaths.denoiseReportXlsxName(base));
         assertEquals("sim_20261203_142017_data-metrics.csv",
                 SimulationOutputPaths.metricsCsvName(base));
     }
@@ -185,6 +191,32 @@ public class SimulationOutputPathsTest {
         assertEquals("cell_stack-tracks",
                 SimulationOutputPaths.sourceBaseForTracking(
                         Paths.get("cell_stack-tracks.csv")));
+    }
+
+    @Test
+    public void sourceBaseForGroundTruthRecoversOriginalTiffBase() {
+        assertEquals("L0_ideal",
+                SimulationOutputPaths.sourceBaseForGroundTruth(
+                        Paths.get("L0_ideal-groundtruth.csv")));
+        assertEquals("cell_stack",
+                SimulationOutputPaths.sourceBaseForGroundTruth(
+                        Paths.get("cell_stack_groundtruth.csv")));
+        assertEquals("sim_20261203_142017_data",
+                SimulationOutputPaths.sourceBaseForGroundTruth(
+                        Paths.get("sim_20261203_142017_groundtruth.csv")));
+    }
+
+    @Test
+    public void sourceBaseForTrackingInputAlignsDetectionAndGroundTruth() {
+        assertEquals("L1_moderate",
+                SimulationOutputPaths.sourceBaseForTrackingInput(
+                        Paths.get("L1_moderate-detection.csv")));
+        assertEquals("L1_moderate",
+                SimulationOutputPaths.sourceBaseForTrackingInput(
+                        Paths.get("L1_moderate-groundtruth.csv")));
+        assertEquals("sim_20261203_142017_data",
+                SimulationOutputPaths.sourceBaseForTrackingInput(
+                        Paths.get("sim_20261203_142017_groundtruth.csv")));
     }
 
     @Test

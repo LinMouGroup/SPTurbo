@@ -4,7 +4,6 @@ import com.spturbo.api.SptLogger;
 import com.spturbo.api.TrackingConfig;
 import com.spturbo.api.TrackingResult;
 import com.spturbo.evaluation.ErrorAttribution;
-import com.spturbo.evaluation.EvaluationCsv;
 import com.spturbo.evaluation.EvaluationResult;
 import com.spturbo.evaluation.TrackingEvaluator;
 import com.spturbo.model.GroundTruth;
@@ -17,12 +16,15 @@ import com.spturbo.model.TrackingProcessor;
 import com.spturbo.model.TrackingProcessor.Result;
 import com.spturbo.model.TrackingSpot;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 /**
- * Tracking 服务层：读取 Detection CSV、执行关联、写出轨迹和指标。
+ * Tracking 服务层：读取 Detection CSV、执行关联，并把轨迹和指标写入单个
+ * {@code -tracks.csv}；指标以 {@code #} 注释头形式嵌入。
  *
  * @author SPTurbo 开发组
  * @since 1.6.0
@@ -45,7 +47,7 @@ public final class TrackingService {
         return run(detectionCsv, config, logger, sourceBase, null);
     }
 
-    /** 执行 Tracking，并在提供 Ground Truth 时分别输出追踪评估与三层误差归因。 */
+    /** 执行 Tracking；有 Ground Truth 时把评估与误差归因一并写入注释头。 */
     public static TrackingResult run(Path detectionCsv,
                                      TrackingConfig config,
                                      SptLogger logger,
@@ -71,28 +73,47 @@ public final class TrackingService {
                 config.maxGap, config.minTrackLength);
 
         String base = sourceBase == null || sourceBase.trim().isEmpty()
-                ? SimulationOutputPaths.sourceBaseForTracking(
-                        detectionCsv.getFileName().toString())
-                : SimulationOutputPaths.sourceBaseForTracking(sourceBase);
+                ? SimulationOutputPaths.sourceBaseForTrackingInput(detectionCsv)
+                : SimulationOutputPaths.sourceBaseForTrackingInput(sourceBase);
         Path dir = detectionCsv.toAbsolutePath().getParent();
         Path truthPath = dir.resolve(SimulationOutputPaths.truthCsvName(base));
         TrackingMetrics metrics = TrackingMetrics.evaluate(result, truthPath);
 
+        EvaluationResult evaluation = null;
+        EvaluationResult ablation = null;
+        Path effectiveTruth = groundTruthCsv != null
+                && Files.isRegularFile(groundTruthCsv)
+                ? groundTruthCsv : truthPath;
+        if (Files.isRegularFile(effectiveTruth)) {
+            GroundTruth truth = GroundTruthCsv.read(effectiveTruth);
+            EvaluationResult trackingBase = TrackingEvaluator.evaluate(
+                    result, truth, config.maxDisplacement);
+            evaluation = TrackingEvaluator.withLegacyMetrics(
+                    trackingBase, metrics);
+            ablation = ErrorAttribution.evaluate(
+                    truth, result, config, config.maxDisplacement);
+
+            for (String line : evaluation.summaryLines) {
+                log.log("Tracking evaluation: " + line);
+            }
+            for (String line : ablation.summaryLines) {
+                log.log("Error attribution: " + line);
+            }
+        }
+
         Path tracksPath = dir.resolve(
                 SimulationOutputPaths.tracksCsvName(base));
-        Path metricsPath = dir.resolve(
-                SimulationOutputPaths.metricsCsvName(base));
-
-        List<String> comments = Arrays.asList(
+        List<String> comments = new ArrayList<String>(Arrays.asList(
                 "SPTurbo " + TrackingCsv.VERSION,
                 "module=Tracking",
                 "source=" + detectionCsv.getFileName().toString(),
                 "linker=" + config.method,
                 "max_displacement_px=" + config.maxDisplacement,
                 "max_gap_frames=" + config.maxGap,
-                "min_track_length=" + config.minTrackLength);
+                "min_track_length=" + config.minTrackLength));
+        comments.addAll(TrackingReportSupport.buildComments(
+                metrics, evaluation, ablation));
         TrackingCsv.writeTracks(tracksPath, result.tracks, comments);
-        TrackingCsv.writeMetrics(metricsPath, metrics, comments);
 
         String summary = "Tracking finished: " + result.tracks.size()
                 + " track(s), " + result.filteredTracks
@@ -100,49 +121,10 @@ public final class TrackingService {
                 + (metrics.groundTruthAvailable ? "yes" : "no");
         log.log(summary);
         log.log("Tracks → " + tracksPath);
-        log.log("Metrics → " + metricsPath);
-
-        EvaluationResult evaluation = null;
-        Path evaluationPath = null;
-        EvaluationResult ablation = null;
-        Path ablationPath = null;
-        Path effectiveTruth = groundTruthCsv != null
-                && java.nio.file.Files.isRegularFile(groundTruthCsv)
-                ? groundTruthCsv : truthPath;
-        if (java.nio.file.Files.isRegularFile(effectiveTruth)) {
-            GroundTruth truth = GroundTruthCsv.read(effectiveTruth);
-            EvaluationResult trackingBase = TrackingEvaluator.evaluate(
-                    result, truth, config.maxDisplacement);
-            evaluation = TrackingEvaluator.withLegacyMetrics(
-                    trackingBase, metrics);
-            evaluationPath = dir.resolve(
-                    SimulationOutputPaths.evaluationCsvName(base));
-            EvaluationCsv.write(evaluationPath, evaluation,
-                    java.util.Arrays.asList(
-                            "module=Tracking",
-                            "source=" + detectionCsv.getFileName().toString()));
-
-            ablation = ErrorAttribution.evaluate(
-                    truth, result, config, config.maxDisplacement);
-            ablationPath = dir.resolve(
-                    SimulationOutputPaths.ablationCsvName(base));
-            EvaluationCsv.write(ablationPath, ablation,
-                    java.util.Arrays.asList(
-                            "module=Ablation",
-                            "source=" + detectionCsv.getFileName().toString()));
-
-            for (String line : evaluation.summaryLines) {
-                log.log(line);
-            }
-            for (String line : ablation.summaryLines) {
-                log.log(line);
-            }
-            log.log("Evaluation → " + evaluationPath);
-            log.log("Ablation → " + ablationPath);
-        }
+        log.log("Metrics and evaluation embedded in tracks CSV header.");
 
         List<Track> tracks = result.tracks;
-        return new TrackingResult(tracks, metrics, tracksPath, metricsPath,
-                summary, evaluation, evaluationPath, ablation, ablationPath);
+        return new TrackingResult(tracks, metrics, tracksPath, summary,
+                evaluation, ablation);
     }
 }

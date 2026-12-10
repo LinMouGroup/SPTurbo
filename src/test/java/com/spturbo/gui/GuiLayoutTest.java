@@ -31,7 +31,8 @@ public class GuiLayoutTest {
     @Test
     public void detectionButtonsAreInScrollableContent() {
         assertScrollableButtons(new DetectionPanel(),
-                "Auto Estimate", "Re-show Overlay", "DETECT");
+                "Auto Estimate", "Re-show Overlay", "DETECT",
+                "Export XLSX Report");
     }
 
     @Test
@@ -49,41 +50,48 @@ public class GuiLayoutTest {
 
     @Test
     public void detectionActionsFollowWorkflowOrder() {
-        JPanel actions = findPanelWithDirectButtons(
-                new DetectionPanel(), "DETECT", "Re-show Overlay");
-        assertNotNull("Expected DETECT / Re-show Overlay action row", actions);
-        List<String> order = new ArrayList<String>();
-        for (Component child : actions.getComponents()) {
-            if (child instanceof JButton) {
-                order.add(((JButton) child).getText());
-            }
-        }
-        assertEquals(Arrays.asList("DETECT", "Re-show Overlay"), order);
+        JPanel actions = findPanelWithDirectButtons(new DetectionPanel(),
+                "DETECT", "Re-show Overlay", "Export XLSX Report");
+        assertNotNull("Expected Detection action row", actions);
+        assertEquals(Arrays.asList(
+                "DETECT", "Re-show Overlay", "Export XLSX Report"),
+                buttonTexts(actions));
     }
 
     @Test
-    public void denoiseButtonIsInScrollableContent() {
-        assertScrollableButtons(new DenoisePanel(), "DENOISE");
+    public void denoiseButtonsAreInScrollableContent() {
+        assertScrollableButtons(new DenoisePanel(),
+                "DENOISE", "Export XLSX Report");
+    }
+
+    @Test
+    public void denoiseActionsFollowWorkflowOrder() {
+        JPanel actions = findPanelWithDirectButtons(new DenoisePanel(),
+                "DENOISE", "Export XLSX Report");
+        assertNotNull("Expected Denoise action row", actions);
+        assertEquals(Arrays.asList("DENOISE", "Export XLSX Report"),
+                buttonTexts(actions));
     }
 
     @Test
     public void trackingButtonsAreInScrollableContent() {
-        assertScrollableButtons(new TrackingPanel(),
-                "Auto Estimate", "TRACK", "Show Tracks");
+        JPanel panel = new TrackingPanel();
+        assertScrollableButtons(panel, "Auto Estimate", "TRACK",
+                "Show Tracks", "Export XLSX Report");
+        Set<String> buttons = new HashSet<String>();
+        collectButtons(panel, buttons);
+        assertFalse("Open Tracks CSV button should be removed",
+                buttons.contains("Open Tracks CSV"));
     }
 
     @Test
     public void trackingActionsFollowWorkflowOrder() {
-        JPanel actions = findPanelWithDirectButtons(
-                new TrackingPanel(), "TRACK", "Show Tracks");
-        assertNotNull("Expected TRACK / Show Tracks action row", actions);
-        List<String> order = new ArrayList<String>();
-        for (Component child : actions.getComponents()) {
-            if (child instanceof JButton) {
-                order.add(((JButton) child).getText());
-            }
-        }
-        assertEquals(Arrays.asList("TRACK", "Show Tracks"), order);
+        JPanel actions = findPanelWithDirectButtons(new TrackingPanel(),
+                "TRACK", "Show Tracks", "Export XLSX Report");
+        assertNotNull("Expected Tracking action row", actions);
+        assertEquals(Arrays.asList(
+                "TRACK", "Show Tracks", "Export XLSX Report"),
+                buttonTexts(actions));
     }
 
     @Test
@@ -143,6 +151,16 @@ public class GuiLayoutTest {
             assertTrue("Missing scrollable button: " + label,
                     buttons.contains(label));
         }
+    }
+
+    private static List<String> buttonTexts(JPanel panel) {
+        List<String> texts = new ArrayList<String>();
+        for (Component child : panel.getComponents()) {
+            if (child instanceof JButton) {
+                texts.add(((JButton) child).getText());
+            }
+        }
+        return texts;
     }
 
     private static JPanel findPanelWithTitle(Component component, String title) {

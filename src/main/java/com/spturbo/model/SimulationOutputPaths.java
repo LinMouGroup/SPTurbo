@@ -276,6 +276,60 @@ public final class SimulationOutputPaths {
         return stripPreviousSuffix(fileName, DETECTION_SUFFIX);
     }
 
+    /**
+     * 从 GT CSV 文件名反推原始数据源 base，供 Show Tracks 查找 TIFF。
+     *
+     * <p>{@code sim_<runId>_groundtruth.csv} 还原为 {@code sim_<runId>_data}；
+     * 其他 {@code <base>-groundtruth.csv} / {@code <base>_groundtruth.csv}
+     * 还原为 {@code <base>}。</p>
+     */
+    public static String sourceBaseForGroundTruth(Path path) {
+        if (path == null || path.getFileName() == null) {
+            throw new IllegalArgumentException("Input path is required.");
+        }
+        return sourceBaseForGroundTruth(path.getFileName().toString());
+    }
+
+    public static String sourceBaseForGroundTruth(String fileName) {
+        String base = stripExtension(fileName);
+        String runId = runIdFromFileName(base);
+        if (runId != null) {
+            return simulationSourceBase(runId);
+        }
+        if (base.endsWith("-groundtruth")) {
+            return requireBase(base.substring(0,
+                    base.length() - "-groundtruth".length()));
+        }
+        if (base.endsWith("_groundtruth")) {
+            return requireBase(base.substring(0,
+                    base.length() - "_groundtruth".length()));
+        }
+        throw new IllegalArgumentException(
+                "Not a ground truth CSV file name: " + fileName);
+    }
+
+    /**
+     * Tracking 输入统一 base：GT CSV 反推原始数据源，detection CSV 剥离 -detection。
+     *
+     * <p>这样 {@code L1_moderate-groundtruth.csv} 与
+     * {@code L1_moderate-detection.csv} 都得到 {@code L1_moderate}，
+     * 两者输出到同一 source base 的 tracks / metrics 文件。</p>
+     */
+    public static String sourceBaseForTrackingInput(Path path) {
+        if (path == null || path.getFileName() == null) {
+            throw new IllegalArgumentException("Input path is required.");
+        }
+        return sourceBaseForTrackingInput(path.getFileName().toString());
+    }
+
+    public static String sourceBaseForTrackingInput(String fileName) {
+        String base = stripExtension(fileName);
+        if (base.endsWith("-groundtruth") || base.endsWith("_groundtruth")) {
+            return sourceBaseForGroundTruth(fileName);
+        }
+        return sourceBaseForTracking(fileName);
+    }
+
     /** Tracks 结果反推 source base：去扩展名并剥离 -tracks。 */
     public static String sourceBaseForTracks(Path path) {
         if (path == null || path.getFileName() == null) {
@@ -322,6 +376,21 @@ public final class SimulationOutputPaths {
     /** 追踪轨迹 CSV 文件名。 */
     public static String tracksCsvName(String base) {
         return stepFileName(base, TRACKS_SUFFIX + ".csv");
+    }
+
+    /** 追踪 XLSX 人工核验报告文件名。 */
+    public static String trackingReportXlsxName(String base) {
+        return stepFileName(base, "-tracking-report.xlsx");
+    }
+
+    /** 检测 XLSX 人工核验报告文件名。 */
+    public static String detectionReportXlsxName(String base) {
+        return stepFileName(base, "-detection-report.xlsx");
+    }
+
+    /** 去噪 XLSX 人工核验报告文件名。 */
+    public static String denoiseReportXlsxName(String base) {
+        return stepFileName(base, "-denoise-report.xlsx");
     }
 
     /** 追踪指标 CSV 文件名。 */

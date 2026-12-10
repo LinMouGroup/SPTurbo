@@ -42,6 +42,43 @@ public class TrackingCsvTest {
     }
 
     @Test
+    public void readSpotsMapsGroundTruthCsvToPerfectDetections() throws Exception {
+        Path path = Files.createTempFile("spt-gt-tracking", ".csv");
+        try {
+            Files.write(path, Arrays.asList(
+                    "# module=Simulation",
+                    "# seed=41001",
+                    GroundTruthCsv.HEADER,
+                    "1,1,STATIONARY,default,1,10.00,20.00,10.00,20.00,"
+                            + "10.0000,20.0000,1.43,1.43,1.43,0,"
+                            + "10.00,10.00,4000.00",
+                    "1,2,STATIONARY,default,0,10.00,20.00,10.00,20.00,"
+                            + "10.0000,20.0000,1.43,1.43,1.43,0,"
+                            + "10.00,10.00,4000.00",
+                    "2,1,STATIONARY,default,1,50.00,60.00,50.00,60.00,"
+                            + "50.0000,60.0000,1.50,1.50,1.50,0,"
+                            + "10.00,10.00,3000.00"
+            ), StandardCharsets.UTF_8);
+
+            List<TrackingSpot> spots = TrackingCsv.readSpots(path);
+
+            assertEquals(2, spots.size());
+            assertEquals(1, spots.get(0).frame);
+            assertEquals(10.0, spots.get(0).x, 1e-6);
+            assertEquals(20.0, spots.get(0).y, 1e-6);
+            assertEquals(1.43, spots.get(0).sigma, 1e-6);
+            assertEquals(4000.0, spots.get(0).amplitude, 1e-6);
+            assertEquals(100.0, spots.get(0).snr, 1e-6);
+            assertEquals("GroundTruth", spots.get(0).method);
+            assertEquals(50.0, spots.get(1).x, 1e-6);
+            assertEquals(60.0, spots.get(1).y, 1e-6);
+            assertEquals(3000.0, spots.get(1).amplitude, 1e-6);
+        } finally {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    @Test
     public void readDetectionSpotsRestoresOverlayFields() throws Exception {
         Path path = Files.createTempFile("spt-overlay", ".csv");
         try {

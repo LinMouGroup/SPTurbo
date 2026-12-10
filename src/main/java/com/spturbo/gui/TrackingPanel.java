@@ -10,17 +10,19 @@ import com.spturbo.model.TrackingAutoEstimator;
 import com.spturbo.model.TrackingCsv;
 import com.spturbo.model.TrackingProcessor.LinkerMethod;
 import com.spturbo.service.TrackingService;
+import com.spturbo.service.XlsxReportExporter;
 
 import ij.ImagePlus;
 import ij.io.Opener;
 
-import java.io.IOException;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -56,6 +58,7 @@ public class TrackingPanel extends JPanel {
     private JTextField maxDisplacementField;
     private JTextField maxGapField;
     private JTextField minTrackLengthField;
+    private JButton exportXlsxButton;
 
     public TrackingPanel() {
         this(new WorkingSet(), SptLogger.NO_OP);
@@ -88,9 +91,15 @@ public class TrackingPanel extends JPanel {
         trackButton.addActionListener(e -> applyTracking(trackButton));
         JButton showTracksButton = new JButton("Show Tracks");
         showTracksButton.addActionListener(e -> showTracks(showTracksButton));
+        exportXlsxButton = new JButton("Export XLSX Report");
+        exportXlsxButton.setName("exportXlsxReport");
+        exportXlsxButton.setEnabled(false);
+        exportXlsxButton.addActionListener(e -> exportXlsx());
+
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(trackButton);
         buttonPanel.add(showTracksButton);
+        buttonPanel.add(exportXlsxButton);
         mainPanel.add(buttonPanel);
 
         JScrollPane scrollPane = new JScrollPane(mainPanel);
@@ -164,6 +173,20 @@ public class TrackingPanel extends JPanel {
         return panel;
     }
 
+    private void exportXlsx() {
+        Path tracksCsv = workingSet.tracksCsv();
+        if (tracksCsv == null || !Files.isRegularFile(tracksCsv)) {
+            logger.log("ERROR: Tracking: No tracks CSV available for XLSX export.");
+            return;
+        }
+        String base = SimulationOutputPaths.sourceBaseForTracks(tracksCsv);
+        Path output = tracksCsv.resolveSibling(
+                SimulationOutputPaths.trackingReportXlsxName(base));
+        TaskRunner.run(this, exportXlsxButton, logger, "Export XLSX Report",
+                () -> XlsxReportExporter.exportTracking(tracksCsv, output),
+                path -> logger.log("XLSX report → " + path));
+    }
+
     private void applyPreset() {
         String preset = String.valueOf(presetCombo.getSelectedItem());
         if ("Slow Diffusion".equals(preset)) {
@@ -235,8 +258,16 @@ public class TrackingPanel extends JPanel {
     private void setInput(Path path) {
         this.inputCsv = path;
         setSourceText(path.getFileName().toString());
-        workingSet.setSource(SimulationOutputPaths.sourceBaseForTracking(path));
+        String fileName = path.getFileName().toString();
+        boolean groundTruth = fileName.endsWith("-groundtruth.csv")
+                || fileName.endsWith("_groundtruth.csv");
+        workingSet.setSource(
+                SimulationOutputPaths.sourceBaseForTrackingInput(path));
         logger.log("Tracking input: " + path);
+        if (groundTruth) {
+            logger.log("Tracking input: ground truth CSV; using perfect "
+                    + "detections for ablation only.");
+        }
     }
 
     private void applyTracking(JButton button) {
@@ -267,20 +298,14 @@ public class TrackingPanel extends JPanel {
 
         TaskRunner.run(this, button, logger, "Tracking",
                 () -> TrackingService.run(inputCsv, config, logger,
-                        SimulationOutputPaths.sourceBaseForTracking(inputCsv),
+                        SimulationOutputPaths.sourceBaseForTrackingInput(inputCsv),
                         workingSet.groundTruth()),
                 result -> onFinished(result));
     }
 
     private void onFinished(TrackingResult result) {
         workingSet.setTracksCsv(result.tracksPath);
-        workingSet.setMetricsCsv(result.metricsPath);
-        if (result.evaluationPath != null) {
-            workingSet.setEvaluationCsv(result.evaluationPath);
-        }
-        if (result.ablationPath != null) {
-            workingSet.setAblationCsv(result.ablationPath);
-        }
+        exportXlsxButton.setEnabled(true);
         logger.log(result.summary);
     }
 
@@ -306,15 +331,15 @@ public class TrackingPanel extends JPanel {
     private static OverlayData buildTrackOverlayData(Path csv)
             throws IOException {
         Path dir = csv.toAbsolutePath().getParent();
-        String base = SimulationOutputPaths.sourceBaseForTracking(csv);
+        String base = SimulationOutputPaths.sourceBaseForTrackingInput(csv);
         Path tracksPath = dir.resolve(SimulationOutputPaths.tracksCsvName(base));
         if (!Files.isRegularFile(tracksPath)) {
             throw new IOException("Tracks CSV not found: " + tracksPath);
         }
         List<Track> tracks = TrackingCsv.readTracks(tracksPath);
-        String[] candidates = {
-                SimulationOutputPaths.denoisedTiffName(base), base + ".tif"
-        };
+        List<String> candidates = new ArrayList<String>();
+        candidates.add(SimulationOutputPaths.denoisedTiffName(base));
+        candidates.add(base + ".tif");
         for (String candidate : candidates) {
             Path tiff = dir.resolve(candidate);
             if (!Files.isRegularFile(tiff)) {

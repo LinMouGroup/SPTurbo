@@ -5,21 +5,21 @@ import com.spturbo.api.DenoiseResult;
 import com.spturbo.api.ProgressSink;
 import com.spturbo.api.SptLogger;
 import com.spturbo.evaluation.DenoiseEvaluator;
-import com.spturbo.evaluation.EvaluationCsv;
 import com.spturbo.evaluation.EvaluationResult;
 import com.spturbo.model.DenoiseProcessor;
+import com.spturbo.model.FrameProgressSink;
 import com.spturbo.model.GroundTruth;
 import com.spturbo.model.GroundTruthCsv;
-import com.spturbo.model.FrameProgressSink;
 import com.spturbo.model.SimulationOutputPaths;
 
 import ij.ImagePlus;
 import ij.io.FileSaver;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Denoise 服务层：调度算法、保存结果、输出日志。
+ * Denoise 服务层：调度算法、保存结果，并把评估写入 TIFF metadata。
  *
  * @author SPTurbo 开发组
  * @since 1.6.0
@@ -54,7 +54,7 @@ public final class DenoiseService {
     }
 
     /**
-     * 执行去噪，并在提供 Ground Truth 时输出分层评估 CSV。
+     * 执行去噪；有 Ground Truth 时把评估写入结果 TIFF 的 Info metadata。
      *
      * @param groundTruthCsv Ground Truth CSV，可为 null
      */
@@ -94,6 +94,22 @@ public final class DenoiseService {
                 config.sigma,
                 frameSink);
 
+        EvaluationResult evaluation = null;
+        if (groundTruthCsv != null && Files.isRegularFile(groundTruthCsv)) {
+            GroundTruth truth = GroundTruthCsv.read(groundTruthCsv);
+            evaluation = DenoiseEvaluator.evaluate(
+                    input, output, truth, truth.pixelSizeNm);
+            for (String line : evaluation.summaryLines) {
+                out.publish(0, "Denoise evaluation: " + line);
+            }
+        }
+
+        if (evaluation != null) {
+            output.setProperty(EvaluationHeaderSupport.TIFF_METADATA_KEY,
+                    EvaluationHeaderSupport.metadata(
+                            "Denoise", input.getTitle(), evaluation));
+        }
+
         String base = sourceBase == null || sourceBase.trim().isEmpty()
                 ? SimulationOutputPaths.sourceBaseForDenoise(input.getTitle())
                 : SimulationOutputPaths.sourceBaseForDenoise(sourceBase);
@@ -101,32 +117,14 @@ public final class DenoiseService {
                 SimulationOutputPaths.denoisedTiffName(base));
         out.publish(0, "Saving denoised TIFF: " + tiffPath);
         if (!new FileSaver(output).saveAsTiff(tiffPath.toString())) {
-            throw new IllegalStateException("Failed to save denoised TIFF: " + tiffPath);
+            throw new IllegalStateException(
+                    "Failed to save denoised TIFF: " + tiffPath);
         }
-
-        EvaluationResult evaluation = null;
-        Path evaluationPath = null;
-        if (groundTruthCsv != null
-                && java.nio.file.Files.isRegularFile(groundTruthCsv)) {
-            GroundTruth truth = GroundTruthCsv.read(groundTruthCsv);
-            evaluation = DenoiseEvaluator.evaluate(
-                    input, output, truth, truth.pixelSizeNm);
-            evaluationPath = outputDir.resolve(
-                    SimulationOutputPaths.evaluationCsvName(base));
-            EvaluationCsv.write(evaluationPath, evaluation,
-                    java.util.Arrays.asList(
-                            "module=Denoise",
-                            "source=" + input.getTitle()));
-            for (String line : evaluation.summaryLines) {
-                out.publish(0, line);
-            }
-            out.publish(0, "Evaluation → " + evaluationPath);
-        }
+        out.publish(0, "Evaluation embedded in denoised TIFF metadata.");
 
         String summary = "Denoise finished: " + output.getStack().getSize()
                 + " frame(s) → " + tiffPath;
         out.publish(0, summary);
-        return new DenoiseResult(output, tiffPath, summary,
-                evaluation, evaluationPath);
+        return new DenoiseResult(output, tiffPath, summary, evaluation);
     }
 }

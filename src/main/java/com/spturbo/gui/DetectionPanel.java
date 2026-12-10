@@ -11,6 +11,7 @@ import com.spturbo.model.SpotDetector.Method;
 import com.spturbo.model.SpotDetector.Spot;
 import com.spturbo.model.TrackingCsv;
 import com.spturbo.service.DetectionService;
+import com.spturbo.service.XlsxReportExporter;
 
 import ij.ImagePlus;
 
@@ -60,6 +61,7 @@ public class DetectionPanel extends JPanel {
     private JTextField sigmaStepsField;
     private JTextField snrField;
     private JTextField nmsField;
+    private JButton exportXlsxButton;
 
     public DetectionPanel() {
         this(new WorkingSet(), SptLogger.NO_OP);
@@ -96,9 +98,14 @@ public class DetectionPanel extends JPanel {
         showOverlayButton.addActionListener(e -> reshowOverlay(showOverlayButton));
         JButton detectButton = new JButton("DETECT");
         detectButton.addActionListener(e -> applyDetection(detectButton));
+        exportXlsxButton = new JButton("Export XLSX Report");
+        exportXlsxButton.setName("exportXlsxReport");
+        exportXlsxButton.setEnabled(false);
+        exportXlsxButton.addActionListener(e -> exportXlsx());
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(detectButton);
         buttonPanel.add(showOverlayButton);
+        buttonPanel.add(exportXlsxButton);
         mainPanel.add(buttonPanel);
 
         JScrollPane scrollPane = new JScrollPane(mainPanel);
@@ -298,12 +305,24 @@ public class DetectionPanel extends JPanel {
 
     private void onFinished(DetectionResult result) {
         workingSet.setDetectedSpots(result.csvPath);
-        if (result.evaluationPath != null) {
-            workingSet.setEvaluationCsv(result.evaluationPath);
-        }
+        exportXlsxButton.setEnabled(true);
         showOverlay(inputImage, result.spots);
         logger.log("Detection output registered in Working Set: "
                 + result.csvPath);
+    }
+
+    private void exportXlsx() {
+        Path csv = workingSet.detectedSpots();
+        if (csv == null || !Files.isRegularFile(csv)) {
+            logger.log("ERROR: Detection: No detection CSV available for XLSX export.");
+            return;
+        }
+        String base = SimulationOutputPaths.sourceBaseForDetection(csv);
+        Path output = csv.resolveSibling(
+                SimulationOutputPaths.detectionReportXlsxName(base));
+        TaskRunner.run(this, exportXlsxButton, logger, "Export XLSX Report",
+                () -> XlsxReportExporter.exportDetection(csv, output),
+                path -> logger.log("XLSX report → " + path));
     }
 
     private void reshowOverlay(JButton button) {
