@@ -128,7 +128,7 @@ public class TrackingPanel extends JPanel {
         presetCombo.addActionListener(e -> applyPreset());
         panel.add(presetCombo);
         panel.add(Box.createHorizontalStrut(4));
-        JButton autoButton = new JButton("Auto Estimate");
+        JButton autoButton = new JButton("Suggest Parameters");
         autoButton.addActionListener(e -> autoEstimate(autoButton));
         panel.add(autoButton);
         return panel;
@@ -201,12 +201,12 @@ public class TrackingPanel extends JPanel {
             logger.log("ERROR: Tracking: Select a spots CSV first.");
             return;
         }
-        TaskRunner.run(this, button, logger, "Tracking Auto Estimate",
+        TaskRunner.run(this, button, logger, "Tracking Suggest Parameters",
                 () -> TrackingAutoEstimator.estimate(
                         TrackingCsv.readSpots(csv)),
                 result -> {
                     if (result == null) {
-                        logger.log("Tracking Auto Estimate: insufficient data; "
+                        logger.log("Tracking Suggest Parameters: insufficient data; "
                                 + "kept current parameters.");
                         return;
                     }
@@ -284,32 +284,60 @@ public class TrackingPanel extends JPanel {
             return;
         }
 
+        final Path csv = inputCsv;
         TaskRunner.run(this, button, logger, "Tracking",
-                () -> TrackingService.run(inputCsv, config, logger,
-                        SimulationOutputPaths.sourceBaseForTrackingInput(inputCsv),
+                () -> TrackingService.run(csv, config, logger,
+                        SimulationOutputPaths.sourceBaseForTrackingInput(csv),
                         workingSet.groundTruth()),
-                result -> onFinished(result));
+                result -> onFinished(result, button, csv));
     }
 
-    private void onFinished(TrackingResult result) {
+    private void onFinished(TrackingResult result, JButton button, Path csv) {
         workingSet.setTracksCsv(result.tracksPath);
         exportXlsxButton.setEnabled(true);
+        showTracks(button, true, csv);
     }
 
     private void showTracks(JButton button) {
-        Path csv = inputCsv;
+        showTracks(button, false, inputCsv);
+    }
+
+    private void showTracks(JButton button, boolean auto, Path csv) {
         if (csv == null) {
+            if (auto) {
+                logger.log("Tracking overlay skipped: no input CSV.");
+                return;
+            }
             logger.log("ERROR: Show Tracks: Select a spots CSV first.");
             return;
         }
-        TaskRunner.run(this, button, logger, "Show Tracks",
-                () -> buildTrackOverlayData(csv),
-                data -> {
+        String module = auto ? "Tracking overlay" : "Show Tracks";
+        TaskRunner.run(this, button, logger, module,
+                () -> {
+                    try {
+                        return new OverlayAttempt(
+                                buildTrackOverlayData(csv), null);
+                    } catch (Exception ex) {
+                        if (auto) {
+                            return new OverlayAttempt(null, ex);
+                        }
+                        throw ex;
+                    }
+                },
+                attempt -> {
+                    if (attempt.error != null) {
+                        logger.log("Tracking overlay skipped: "
+                                + attempt.error.getMessage());
+                        return;
+                    }
+                    OverlayData data = attempt.data;
                     ImagePlus display = data.image.duplicate();
                     display.setTitle(data.image.getTitle() + " Tracked");
                     RoiEnabler.addTrackOverlay(display, data.tracks);
                     display.show();
-                    logger.log("Tracking overlay: " + data.tracks.size()
+                    logger.log((auto ? "Tracking overlay shown: "
+                                    : "Tracking overlay: ")
+                            + data.tracks.size()
                             + " track(s) from " + data.tracksPath
                             + " on " + data.tiffPath);
                 });
@@ -338,6 +366,16 @@ public class TrackingPanel extends JPanel {
             }
         }
         throw new IOException("No denoised or raw TIFF found beside " + csv);
+    }
+
+    private static final class OverlayAttempt {
+        final OverlayData data;
+        final Exception error;
+
+        OverlayAttempt(OverlayData data, Exception error) {
+            this.data = data;
+            this.error = error;
+        }
     }
 
     private static final class OverlayData {

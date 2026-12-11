@@ -39,19 +39,19 @@ public class GuiLayoutTest {
     @Test
     public void detectionButtonsAreInScrollableContent() {
         assertScrollableButtons(new DetectionPanel(),
-                "Auto Estimate", "Re-show Overlay", "DETECT",
+                "Suggest Parameters", "Show Overlay", "DETECT",
                 "Export XLSX Report");
     }
 
     @Test
-    public void detectionParameterSetupGroupHoldsAutoEstimate() {
+    public void detectionParameterSetupGroupHoldsSuggestParameters() {
         JPanel setup = findPanelWithTitle(
                 new DetectionPanel(), "Parameter Setup");
         assertNotNull("Expected Parameter Setup panel", setup);
         Set<String> buttons = new HashSet<String>();
         collectButtons(setup, buttons);
-        assertTrue("Auto Estimate must sit with Parameter Setup",
-                buttons.contains("Auto Estimate"));
+        assertTrue("Suggest Parameters must sit with Parameter Setup",
+                buttons.contains("Suggest Parameters"));
         assertFalse("DETECT must stay in the action row",
                 buttons.contains("DETECT"));
     }
@@ -59,10 +59,10 @@ public class GuiLayoutTest {
     @Test
     public void detectionActionsFollowWorkflowOrder() {
         JPanel actions = findPanelWithDirectButtons(new DetectionPanel(),
-                "DETECT", "Re-show Overlay", "Export XLSX Report");
+                "DETECT", "Show Overlay", "Export XLSX Report");
         assertNotNull("Expected Detection action row", actions);
         assertEquals(Arrays.asList(
-                "DETECT", "Re-show Overlay", "Export XLSX Report"),
+                "DETECT", "Show Overlay", "Export XLSX Report"),
                 buttonTexts(actions));
     }
 
@@ -202,7 +202,7 @@ public class GuiLayoutTest {
     @Test
     public void trackingButtonsAreInScrollableContent() {
         JPanel panel = new TrackingPanel();
-        assertScrollableButtons(panel, "Auto Estimate", "TRACK",
+        assertScrollableButtons(panel, "Suggest Parameters", "TRACK",
                 "Show Tracks", "Export XLSX Report");
         Set<String> buttons = new HashSet<String>();
         collectButtons(panel, buttons);
@@ -221,14 +221,14 @@ public class GuiLayoutTest {
     }
 
     @Test
-    public void trackingParameterSetupGroupHoldsAutoEstimate() {
+    public void trackingParameterSetupGroupHoldsSuggestParameters() {
         JPanel setup = findPanelWithTitle(
                 new TrackingPanel(), "Parameter Setup");
         assertNotNull("Expected Parameter Setup panel", setup);
         Set<String> buttons = new HashSet<String>();
         collectButtons(setup, buttons);
-        assertTrue("Auto Estimate must sit with Parameter Setup",
-                buttons.contains("Auto Estimate"));
+        assertTrue("Suggest Parameters must sit with Parameter Setup",
+                buttons.contains("Suggest Parameters"));
         assertFalse("TRACK must stay in the action row",
                 buttons.contains("TRACK"));
     }

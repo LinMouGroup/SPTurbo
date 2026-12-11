@@ -241,7 +241,7 @@ public final class SpotDetector {
         return response;
     }
 
-    /** 对给定候选做 2D 高斯拟合，供 Auto Estimate 复用。 */
+    /** 对给定候选做 2D 高斯拟合，供 Suggest Parameters 复用。 */
     public static Spot fitGaussian(FloatProcessor fp,
                                    double x, double y, double sigma,
                                    double noise, double response,

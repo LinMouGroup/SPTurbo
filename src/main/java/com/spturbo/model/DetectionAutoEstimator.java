@@ -178,7 +178,7 @@ public final class DetectionAutoEstimator {
         double noise = noiseCount == 0 ? 0.0 : noiseSum / noiseCount;
 
         String summary = String.format(Locale.US,
-                "Auto estimate: good fits=%d, background samples=%d, noise=%.2f, "
+                "Suggest Parameters: good fits=%d, background samples=%d, noise=%.2f, "
                         + "sigma=%.1f-%.1f px, steps=%d, SNR=%.1f, NMS=%.1f px.",
                 allSpots.size(), nullScores.size(), noise,
                 sigmaMin, sigmaMax, steps, threshold, nms);

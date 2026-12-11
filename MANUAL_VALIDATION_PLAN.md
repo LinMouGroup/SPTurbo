@@ -79,7 +79,7 @@ L0=5、L1=10、L2=20、L3=15。已重生成全部基准产物并重跑回归。
 
 按 `VERIFICATION.md` §4 六项逐条记录。每次抽检保存为与本计划同目录的独立记录，
 并与对应模块 `Export XLSX Report` 导出的 `<base>-denoise-report.xlsx` /
-`<base>-detection-report.xlsx` / `<base>-tracking-report.xlsx` 并列存放。
+`<base>-detection-report.xlsx` / `<base>-tracking-report.xlsx` 并列存放。Detection / Tracking 成功后会自动显示结果叠加；若关闭后需要复查，可用 `Show Overlay` / `Show Tracks` 重新显示，自动叠加失败以 `LogPanel` 警告为准。
 
 ### 3.1 元数据
 

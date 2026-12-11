@@ -160,7 +160,7 @@ public final class TrackingAutoEstimator {
                 ? Integer.valueOf(1) : null;
 
         String summary = String.format(Locale.US,
-                "Tracking Auto Estimate: frames=%d, spots=%d, pairs=%d, "
+                "Tracking Suggest Parameters: frames=%d, spots=%d, pairs=%d, "
                         + "NN p50=%.2f px, p90=%.2f px, p99=%.2f px, "
                         + "spacing=%.2f px, gap reappearances=%d; %s"
                         + "%s (starting values; confirm against real motion speed).",

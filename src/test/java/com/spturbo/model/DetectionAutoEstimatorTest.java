@@ -35,7 +35,7 @@ public class DetectionAutoEstimatorTest {
         assertTrue(result.sigmaSteps >= 4 && result.sigmaSteps <= 8);
         assertTrue(result.snrThreshold >= 5.0 && result.snrThreshold <= 10.0);
         assertTrue(result.nmsRadius >= 2.0 && result.nmsRadius <= 4.0);
-        assertTrue(result.summary.contains("Auto estimate"));
+        assertTrue(result.summary.contains("Suggest Parameters"));
     }
 
     @Test

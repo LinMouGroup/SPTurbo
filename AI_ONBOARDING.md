@@ -34,9 +34,9 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 - **Simulated Data**：用户显式选 `Output Directory`，设置 seed 与物理参数，`SIMULATE` 生成
   `sim_<runId>_data.tif` 和 `sim_<runId>_groundtruth.csv`。同一 seed 必须逐字节复现。
 - **Denoise**：用户用面板内 `Select File...` 显式选 TIFF，输出 `<base>-denoised.tif`；评估写入 TIFF `Info` metadata，`Export XLSX Report` 生成 `<base>-denoise-report.xlsx`。
-- **Detection**：显式选输入图像，输出 `<base>-detection.csv`，评估写入 CSV `#` 注释头，并在图像副本上叠加黄色圆圈；XLSX 报告为 `<base>-detection-report.xlsx`。
+- **Detection**：显式选输入图像，输出 `<base>-detection.csv`，评估写入 CSV `#` 注释头，成功后自动叠加黄色圆圈，`Show Overlay` 可手动重新显示；XLSX 报告为 `<base>-detection-report.xlsx`。
 - **Tracking**：显式选 detection CSV，只输出 `<base>-tracks.csv`；metrics / evaluation / ablation 作为 `#` 注释头嵌入，`Export XLSX Report` 按需生成 `<base>-tracking-report.xlsx`；
-  `Show Tracks` 从该 CSV 推导轨迹，在 TIFF 副本上叠加彩色尾迹。
+  成功后自动从该 CSV 推导轨迹并在 TIFF 副本上叠加彩色尾迹，`Show Tracks` 可手动重新显示。
 - **Working Set** 只显示主结果状态，不再显示 `Evaluation` 行；`Use ... Output` 必须由用户显式点击，插件启动时不读取活动图像；状态变化由事件立即刷新，2 秒定时器仅兜底，无手动 `Refresh` 按钮。
 - 所有长任务走 `TaskRunner`（`SwingWorker`），日志进底部 `LogPanel`；逐帧进度格式固定为 `frame N of M`。
 
@@ -50,6 +50,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 | 单位 | GUI 用 µm，配置边界乘 1000 转内部 nm；CSV 保留 `*_nm` 且同时记录 µm 注释用 ASCII `um` | 历史兼容 + 非 UTF-8 环境乱码 |
 | GUI 文本 | 所有用户可见文本必须英文；中文只允许在注释和文档 | 固化规则 |
 | GUI 布局 | 主窗口默认 1100×800，主要按钮必须免拉伸可达；`GuiLayoutTest` 做结构自检 | 固化规则 |
+| 结果叠加一致性 | Detection / Tracking 成功后自动显示结果叠加；按钮统一为 `Show Overlay` / `Show Tracks`，用于手动显示或关闭后重新显示；自动叠加失败只写警告、不改变主任务成功状态 | 2026-12-11 用户确认，已写入 `VERIFICATION.md` §3 |
 | 输入按钮布局 | `Select File...` / `Select CSV...` 与 `Use ... Output` 放在路径显示正下方紧邻、左对齐；执行/导出按钮仍在右侧或右下 | 选择按钮属于输入动作，应贴近被操作的路径框；保持“输入在左、执行/输出在右”的总体分区，同时减少视线和鼠标移动 |
 | Working Set 刷新 | 状态变化由 `WorkingSet` 事件立即触发 GUI 刷新；2 秒定时器只作兜底；无手动 `Refresh` 按钮 | 手动按钮与定时器执行同一刷新函数，且不扫描磁盘，功能重复、价值低；事件驱动更直接 |
 | 日志降噪 | 只记录用户事件；保留固定启动日志、逐帧进度、GT perfect-detection 警告；同一错误一条日志、一个 `ERROR:` 前缀 | 实现细节、内部状态、重复摘要和 preset 选择会淹没用户真正关心的结果与错误；保留项都是用户反馈或领域安全提示 |

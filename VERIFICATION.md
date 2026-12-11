@@ -90,11 +90,12 @@
   - 所有错误日志必须带模块名，格式为 `ERROR: <模块名>: <原因>`；`TaskRunner` 的异常路径与各面板的校验失败日志都必须遵守，确保共享 `LogPanel` 中能定位来源；同一错误只能输出一条日志，禁止重复 `ERROR:` 前缀；
   - GUI 日志只记录用户关心的事件：用户操作确认、任务开始与结果、错误/警告、长任务逐帧进度；除固定启动日志 `SPTurbo workbench ready.` 外，Working Set 内部状态、CSV/metadata 写入说明、其他插件启动说明、preset 选择、中间产物与重复摘要都属于噪音，不得输出。逐帧进度 `frame N of M` 是长任务用户反馈的例外，必须保留；GT CSV 作为 perfect-detection 输入的消融警告也是领域安全提示，必须保留。日志降噪的目的是让用户只看到“发生了什么、结果是什么、哪里出错”，避免实现细节被误读为用户事件；
   - GUI 只做参数收集与结果展示；算法调度、CSV 写出与日志必须由 `service` 层完成。
-  - Detection 的 `Auto Estimate` 只根据当前显式选择的输入图像给出 5 个数值参数的推荐值；必须采用高置信候选 + 高斯拟合质量筛选 + 背景响应分布的两层策略，`SNR Threshold` 不得低于 `5.0`；可信亮点不足或背景无法分离时必须保留原参数并写日志；不得自动启动 Detection、不得修改 `Method`。
-  - Tracking 的 `Auto Estimate` 根据当前显式选择的 detection CSV，或按上一条规则解释后的 GT CSV（perfect detection）输出诊断与保守起始值：先记录相邻帧近邻位移分位数、点间距和缺帧重现阶段；样本不足或位移与点间距重叠时只写诊断、不填字段。建议值只能作为 `maxDisplacement`（可选弱提示 `maxGap`）的起始值，不得修改 linker / `minTrackLength`、不得自动启动 Tracking，必须由用户结合真实运动速度确认；GT CSV 得到的建议只反映理想检测上限，不得直接当作真实检测下的参数。
+  - Detection 的 `Suggest Parameters` 只根据当前显式选择的输入图像给出 5 个数值参数的推荐值；必须采用高置信候选 + 高斯拟合质量筛选 + 背景响应分布的两层策略，`SNR Threshold` 不得低于 `5.0`；可信亮点不足或背景无法分离时必须保留原参数并写日志；不得自动启动 Detection、不得修改 `Method`。
+  - Tracking 的 `Suggest Parameters` 根据当前显式选择的 detection CSV，或按上一条规则解释后的 GT CSV（perfect detection）输出诊断与保守起始值：先记录相邻帧近邻位移分位数、点间距和缺帧重现阶段；样本不足或位移与点间距重叠时只写诊断、不填字段。建议值只能作为 `maxDisplacement`（可选弱提示 `maxGap`）的起始值，不得修改 linker / `minTrackLength`、不得自动启动 Tracking，必须由用户结合真实运动速度确认；GT CSV 得到的建议只反映理想检测上限，不得直接当作真实检测下的参数。
   - 面板若提供 preset 和/或数据驱动的起始值估计，必须统一放在标题为 `Parameter Setup` 的同一组内，具体数值参数放在独立参数组；这些按钮必须位于可滚动内容区，并由 `GuiLayoutTest` 做结构自检。Detection 与 Tracking 均须遵守该布局。
-  - 只有当输入中存在可靠可观测量时才提供 `Auto Estimate`，不得为了对齐而伪造估计。`Auto Estimate` 只输出诊断日志与保守起始值，不得自动执行模块、不得修改无关参数（method / linker / min track length 等），必须由用户结合领域知识确认；数据不足或存在歧义时只写诊断、不填字段。
-  - Tracking 的 `Show Tracks` 只能从用户显式选择的 detection CSV 或 GT CSV 推导同目录的 `<base>-tracks.csv` 与 TIFF（优先 `<base>-denoised.tif`，其次 `<base>.tif`），不得读取 ImageJ 活动图像；`<base>` 统一由 `sourceBaseForTrackingInput()` 解析，GT CSV 反推为原始数据源 base（`L1_moderate-groundtruth.csv` → `L1_moderate`，`sim_<runId>_groundtruth.csv` → `sim_<runId>_data`）；轨迹叠加必须在 TIFF 副本上进行，尾迹必须按帧累积、只绘制截至当前帧的轨迹线，不叠加十字/点标记以避免视觉杂乱，不得提前显示未来帧，gap link 必须与真实轨迹线在视觉上区分，找不到文件时必须报错。
+  - 只有当输入中存在可靠可观测量时才提供 `Suggest Parameters`，不得为了对齐而伪造估计。`Suggest Parameters` 只输出诊断日志与保守起始值，不得自动执行模块、不得修改无关参数（method / linker / min track length 等），必须由用户结合领域知识确认；数据不足或存在歧义时只写诊断、不填字段。
+  - Detection 的 `DETECT` 成功后必须自动显示检测点叠加，`Show Overlay` 用于手动显示或关闭后重新显示；Tracking 的 `TRACK` 成功后必须自动显示轨迹叠加，`Show Tracks` 用于手动显示或关闭后重新显示。两者自动叠加均必须是 best-effort：失败只写警告，不得改变主任务成功状态；手动 `Show ...` 找不到文件时必须报错。
+  - Tracking 的 `Show Tracks` 只能从用户显式选择的 detection CSV 或 GT CSV 推导同目录的 `<base>-tracks.csv` 与 TIFF（优先 `<base>-denoised.tif`，其次 `<base>.tif`），不得读取 ImageJ 活动图像；`<base>` 统一由 `sourceBaseForTrackingInput()` 解析，GT CSV 反推为原始数据源 base（`L1_moderate-groundtruth.csv` → `L1_moderate`，`sim_<runId>_groundtruth.csv` → `sim_<runId>_data`）；轨迹叠加必须在 TIFF 副本上进行，尾迹必须按帧累积、只绘制截至当前帧的轨迹线，不叠加十字/点标记以避免视觉杂乱，不得提前显示未来帧，gap link 必须与真实轨迹线在视觉上区分。
 - 任何改动若与上述规则冲突，视为破坏验证约定，必须先在本文档与对应测试上达成一致。
 
 ---
@@ -139,7 +140,7 @@
 - `src/test/java/com/spturbo/model/ImageGeneratorTest.java`：图像栈生成与逐帧进度回调自验证。
 - `src/test/java/com/spturbo/model/SpotDetectorTest.java`：检测核心自验证
   （LoG / DoG 亚像素中心与 sigma、NMS 分离、均匀背景零检测、帧号从 1 开始、参数校验）。
-- `src/test/java/com/spturbo/model/DetectionAutoEstimatorTest.java`：Auto Estimate 合成数据自验证
+- `src/test/java/com/spturbo/model/DetectionAutoEstimatorTest.java`：Suggest Parameters 参数建议合成数据自验证
   （高置信拟合点 sigma 范围、steps / SNR / NMS 保守推荐值、含噪声背景不误降阈值、均匀背景与亮点不足返回无估计、背景 null 分布尾部阈值）。
 - `src/test/java/com/spturbo/model/TrackingAutoEstimatorTest.java`：Tracking 起始值诊断自验证
   （定向位移、固定种子随机游走、blinking 缺帧提示、高密度与无关点不给建议、样本不足返回 null）。
@@ -148,7 +149,7 @@
 - `src/test/java/com/spturbo/model/TrackingCsvTest.java`：CSV IO 自验证（检测点读取、tracks 写→读往返与 gap link 恢复、轨迹写出、指标写出）。
 - `src/test/java/com/spturbo/model/TrackingMetricsTest.java`：真值指标自验证（带 `#` 注释头的真值 CSV 解析、matched tracks、RMSE、completeness、purity）。
 - `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 路径 / run ID / 逐行状态显示自验证。
-- `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，Input 区使用紧凑 `SourcePanel` 而非多行 `JTextArea`，且 Input 区与固定参数区均使用 `FixedHeightPanel`，不得被 `BoxLayout` 垂直拉伸，`Export XLSX Report` 位于各模块操作行，Detection / Tracking 的 `Parameter Setup` 组与操作按钮顺序（`TRACK` → `Show Tracks` → `Export XLSX Report`），Simulated Data 保留滚动区与 SIMULATE 按钮。
+- `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，Input 区使用紧凑 `SourcePanel` 而非多行 `JTextArea`，且 Input 区与固定参数区均使用 `FixedHeightPanel`，不得被 `BoxLayout` 垂直拉伸，`Export XLSX Report` 位于各模块操作行，Detection / Tracking 的 `Parameter Setup` 组与操作按钮顺序（`DETECT` → `Show Overlay` → `Export XLSX Report`；`TRACK` → `Show Tracks` → `Export XLSX Report`），Simulated Data 保留滚动区与 SIMULATE 按钮。
 - `src/test/java/com/spturbo/gui/RoiEnablerTest.java`：轨迹叠加结构自检，验证尾迹按帧累积、不提前显示未来帧、不绘制十字点标记、gap link 使用虚线。
 - `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过、Denoise/Detection/Tracking Service 集成、Denoise TIFF metadata 往返、Detection/Tracking 注释头指标回读、无 sidecar 文件、三模块 XLSX 报告 sheet 结构与 source-centric 文件名自验证。
 - `src/test/java/com/spturbo/evaluation/RealDataCalibratorTest.java`：真实数据校准合成数据自验证（背景 / 噪声 / PSF sigma / 峰值估计、模拟器参数回填、CSV 格式、非法输入）。

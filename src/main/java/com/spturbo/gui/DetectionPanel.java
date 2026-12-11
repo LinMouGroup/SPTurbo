@@ -92,7 +92,7 @@ public class DetectionPanel extends JPanel {
         mainPanel.add(buildDetectorPanel());
         mainPanel.add(Box.createVerticalStrut(6));
 
-        JButton showOverlayButton = new JButton("Re-show Overlay");
+        JButton showOverlayButton = new JButton("Show Overlay");
         showOverlayButton.addActionListener(e -> reshowOverlay(showOverlayButton));
         JButton detectButton = new JButton("DETECT");
         detectButton.addActionListener(e -> applyDetection(detectButton));
@@ -134,7 +134,7 @@ public class DetectionPanel extends JPanel {
         presetCombo.addActionListener(e -> applyPreset());
         panel.add(presetCombo);
         panel.add(Box.createHorizontalStrut(8));
-        JButton autoEstimateButton = new JButton("Auto Estimate");
+        JButton autoEstimateButton = new JButton("Suggest Parameters");
         autoEstimateButton.addActionListener(e -> autoEstimate(autoEstimateButton));
         panel.add(autoEstimateButton);
         return panel;
@@ -229,11 +229,11 @@ public class DetectionPanel extends JPanel {
             return;
         }
 
-        TaskRunner.run(this, button, logger, "Auto Estimate",
+        TaskRunner.run(this, button, logger, "Suggest Parameters",
                 () -> DetectionAutoEstimator.estimate(sourceImage),
                 result -> {
                     if (result == null) {
-                        logger.log("Auto estimate: insufficient isolated spots; "
+                        logger.log("Suggest Parameters: insufficient isolated spots; "
                                 + "kept current parameters.");
                         return;
                     }
@@ -323,16 +323,16 @@ public class DetectionPanel extends JPanel {
             return;
         }
         if (!Files.isRegularFile(spotsPath)) {
-            logger.log("ERROR: Re-show Overlay: Detection output not found: "
+            logger.log("ERROR: Show Overlay: Detection output not found: "
                     + spotsPath);
             return;
         }
 
-        TaskRunner.run(this, button, logger, "Re-show Overlay",
+        TaskRunner.run(this, button, logger, "Show Overlay",
                 () -> TrackingCsv.readDetectionSpots(spotsPath),
                 spots -> {
                     showOverlay(sourceImage, spots);
-                    logger.log("Detection overlay reloaded: " + spots.size()
+                    logger.log("Detection overlay shown: " + spots.size()
                             + " spot(s) from " + spotsPath);
                 });
     }
