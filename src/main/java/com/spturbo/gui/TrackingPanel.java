@@ -57,7 +57,8 @@ public class TrackingPanel extends JPanel {
     private JTextField maxDisplacementField;
     private JTextField maxGapField;
     private JTextField minTrackLengthField;
-    private JButton exportXlsxButton;
+    private JButton openXlsxButton;
+    private JButton viewChartsButton;
 
     public TrackingPanel() {
         this(new WorkingSet(), SptLogger.NO_OP);
@@ -90,15 +91,20 @@ public class TrackingPanel extends JPanel {
         trackButton.addActionListener(e -> applyTracking(trackButton));
         JButton showTracksButton = new JButton("Show Tracks");
         showTracksButton.addActionListener(e -> showTracks(showTracksButton));
-        exportXlsxButton = new JButton("Export XLSX Report");
-        exportXlsxButton.setName("exportXlsxReport");
-        exportXlsxButton.setEnabled(false);
-        exportXlsxButton.addActionListener(e -> exportXlsx());
+        openXlsxButton = new JButton("Open XLSX Report");
+        openXlsxButton.setName("openXlsxReport");
+        openXlsxButton.setEnabled(false);
+        openXlsxButton.addActionListener(e -> openXlsx());
+        viewChartsButton = new JButton("View Report Charts");
+        viewChartsButton.setName("viewReportCharts");
+        viewChartsButton.setEnabled(false);
+        viewChartsButton.addActionListener(e -> viewCharts());
 
         JPanel buttonPanel = new FixedHeightPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(trackButton);
         buttonPanel.add(showTracksButton);
-        buttonPanel.add(exportXlsxButton);
+        buttonPanel.add(openXlsxButton);
+        buttonPanel.add(viewChartsButton);
         mainPanel.add(buttonPanel);
         mainPanel.add(Box.createVerticalGlue());
 
@@ -173,7 +179,7 @@ public class TrackingPanel extends JPanel {
         return panel;
     }
 
-    private void exportXlsx() {
+    private void openXlsx() {
         Path tracksCsv = workingSet.tracksCsv();
         if (tracksCsv == null || !Files.isRegularFile(tracksCsv)) {
             logger.log("ERROR: Tracking: No tracks CSV available for XLSX export.");
@@ -182,9 +188,20 @@ public class TrackingPanel extends JPanel {
         String base = SimulationOutputPaths.sourceBaseForTracks(tracksCsv);
         Path output = tracksCsv.resolveSibling(
                 SimulationOutputPaths.trackingReportXlsxName(base));
-        TaskRunner.run(this, exportXlsxButton, logger, "Export XLSX Report",
-                () -> XlsxReportExporter.exportTracking(tracksCsv, output),
-                path -> logger.log("XLSX report → " + path));
+        XlsxReportOpener.show(this, openXlsxButton, logger, "Tracking",
+                tracksCsv, output,
+                () -> XlsxReportExporter.exportTracking(tracksCsv, output));
+    }
+
+    private void viewCharts() {
+        final Path tracksCsv = workingSet.tracksCsv();
+        if (tracksCsv == null || !Files.isRegularFile(tracksCsv)) {
+            logger.log("ERROR: Tracking: No tracks CSV available for report charts.");
+            return;
+        }
+        TaskRunner.run(this, viewChartsButton, logger, "Tracking Charts",
+                () -> ReportChartData.forTracking(tracksCsv),
+                data -> ReportChartsDialog.show(this, data));
     }
 
     private void applyPreset() {
@@ -305,7 +322,8 @@ public class TrackingPanel extends JPanel {
 
     private void onFinished(TrackingResult result, JButton button, Path csv) {
         workingSet.setTracksCsv(result.tracksPath);
-        exportXlsxButton.setEnabled(true);
+        openXlsxButton.setEnabled(true);
+        viewChartsButton.setEnabled(true);
         showTracks(button, true, csv);
     }
 

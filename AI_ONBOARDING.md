@@ -11,7 +11,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 前四个面板已可用，**Analysis 目前只是占位面板**。
 
 它的核心不是“跑一次看结果”，而是建立一套**可控数据 → 分层量化 → 误差归因 → 真实校准 → 自动回归**的闭环：
-所有模拟参数可固定 seed 复现，每一步只保留一个主结果：Denoise 评估写入 TIFF `Info` metadata，Detection / Tracking 评估写入 CSV `#` 注释头；各面板的 `Export XLSX Report` 按需导出人工核验报告，
+所有模拟参数可固定 seed 复现，每一步只保留一个主结果：Denoise 评估写入 TIFF `Info` metadata，Detection / Tracking 评估写入 CSV `#` 注释头；各面板的 `Open XLSX Report` 按需生成并用系统默认程序打开人工核验报告，`View Report Charts` 以图形化仪表盘展示关键指标，
 并用固定种子的基准集做回归。
 
 ## 2. 新 AI 对话的阅读顺序
@@ -33,9 +33,9 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 
 - **Simulated Data**：用户显式选 `Output Directory`，设置 seed 与物理参数，`SIMULATE` 生成
   `sim_<runId>_data.tif` 和 `sim_<runId>_groundtruth.csv`。同一 seed 必须逐字节复现。
-- **Denoise**：用户用面板内 `Select File...` 显式选 TIFF，输出 `<base>-denoised.tif`；评估写入 TIFF `Info` metadata，`Export XLSX Report` 生成 `<base>-denoise-report.xlsx`。
-- **Detection**：显式选输入图像，输出 `<base>-detection.csv`，评估写入 CSV `#` 注释头，成功后自动叠加黄色圆圈，`Show Overlay` 可手动重新显示；XLSX 报告为 `<base>-detection-report.xlsx`。
-- **Tracking**：显式选 detection CSV，只输出 `<base>-tracks.csv`；metrics / evaluation / ablation 作为 `#` 注释头嵌入，`Export XLSX Report` 按需生成 `<base>-tracking-report.xlsx`；
+- **Denoise**：用户用面板内 `Select File...` 显式选 TIFF，输出 `<base>-denoised.tif`；评估写入 TIFF `Info` metadata，`Open XLSX Report` 生成并打开 `<base>-denoise-report.xlsx`，`View Report Charts` 查看图形化报告。
+- **Detection**：显式选输入图像，输出 `<base>-detection.csv`，评估写入 CSV `#` 注释头，成功后自动叠加黄色圆圈，`Show Overlay` 可手动重新显示；`Open XLSX Report` 生成并打开 `<base>-detection-report.xlsx`，`View Report Charts` 查看图形化报告。
+- **Tracking**：显式选 detection CSV，只输出 `<base>-tracks.csv`；metrics / evaluation / ablation 作为 `#` 注释头嵌入，`Open XLSX Report` 按需生成并打开 `<base>-tracking-report.xlsx`，`View Report Charts` 查看含误差归因对比的图形化报告；
   成功后自动从该 CSV 推导轨迹并在 TIFF 副本上叠加彩色尾迹，`Show Tracks` 可手动重新显示。
 - **输入拖放**：Denoise / Detection 的 `Input Image` 与 Tracking 的 `Input CSV` 也支持从文件管理器拖入单个本地文件；它走与 `Select ...` 相同的 `setInput(...)` 路径，Working Set、日志与 GT 消融警告不变，不读取 ImageJ 活动图像。
 - **Working Set** 只显示主结果状态，不再显示 `Evaluation` 行；`Use ... Output` 必须由用户显式点击，插件启动时不读取活动图像；状态变化由事件立即刷新，2 秒定时器仅兜底，无手动 `Refresh` 按钮。
@@ -52,6 +52,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 | GUI 文本 | 所有用户可见文本必须英文；中文只允许在注释和文档 | 固化规则 |
 | GUI 布局 | 主窗口默认 1100×800，主要按钮必须免拉伸可达；`GuiLayoutTest` 做结构自检 | 固化规则 |
 | 结果叠加一致性 | Detection / Tracking 成功后自动显示结果叠加；按钮统一为 `Show Overlay` / `Show Tracks`，用于手动显示或关闭后重新显示；自动叠加失败只写警告、不改变主任务成功状态 | 2026-12-11 用户确认，已写入 `VERIFICATION.md` §3 |
+| 报告查看 | 三个面板统一为 `Open XLSX Report` + `View Report Charts`：前者确保 XLSX 最新后用系统默认程序打开，打开失败只警告；后者以 KPI 卡片、带尺度条形图和 Tracking 误差归因对比展示关键指标，颜色分级只作工程参考 | 2026-12-11 用户确认，已写入 `VERIFICATION.md` §3 |
 | 输入按钮布局 | `Select File...` / `Select CSV...` 与 `Use ... Output` 放在路径显示正下方紧邻、左对齐；执行/导出按钮仍在右侧或右下 | 选择按钮属于输入动作，应贴近被操作的路径框；保持“输入在左、执行/输出在右”的总体分区，同时减少视线和鼠标移动 |
 | 输入拖放 | Denoise / Detection 的 `Input Image`、Tracking 的 `Input CSV` 支持拖入单个本地文件；与 `Select ...` 共用 `setInput(...)`，Image 由 `Opener` 校验，CSV 必须 `.csv`；拒绝多文件 / 目录 / 文本，英文 tooltip 不新增组件 | 2026-12-11 用户确认并实现；减少一次文件对话框导航，同时保持“显式选择输入、不读活动图像”的契约 |
 | Working Set 刷新 | 状态变化由 `WorkingSet` 事件立即触发 GUI 刷新；2 秒定时器只作兜底；无手动 `Refresh` 按钮 | 手动按钮与定时器执行同一刷新函数，且不扫描磁盘，功能重复、价值低；事件驱动更直接 |

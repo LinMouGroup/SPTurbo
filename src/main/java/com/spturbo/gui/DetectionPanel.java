@@ -60,7 +60,8 @@ public class DetectionPanel extends JPanel {
     private JTextField sigmaStepsField;
     private JTextField snrField;
     private JTextField nmsField;
-    private JButton exportXlsxButton;
+    private JButton openXlsxButton;
+    private JButton viewChartsButton;
 
     public DetectionPanel() {
         this(new WorkingSet(), SptLogger.NO_OP);
@@ -97,14 +98,19 @@ public class DetectionPanel extends JPanel {
         showOverlayButton.addActionListener(e -> reshowOverlay(showOverlayButton));
         JButton detectButton = new JButton("DETECT");
         detectButton.addActionListener(e -> applyDetection(detectButton));
-        exportXlsxButton = new JButton("Export XLSX Report");
-        exportXlsxButton.setName("exportXlsxReport");
-        exportXlsxButton.setEnabled(false);
-        exportXlsxButton.addActionListener(e -> exportXlsx());
+        openXlsxButton = new JButton("Open XLSX Report");
+        openXlsxButton.setName("openXlsxReport");
+        openXlsxButton.setEnabled(false);
+        openXlsxButton.addActionListener(e -> openXlsx());
+        viewChartsButton = new JButton("View Report Charts");
+        viewChartsButton.setName("viewReportCharts");
+        viewChartsButton.setEnabled(false);
+        viewChartsButton.addActionListener(e -> viewCharts());
         JPanel buttonPanel = new FixedHeightPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(detectButton);
         buttonPanel.add(showOverlayButton);
-        buttonPanel.add(exportXlsxButton);
+        buttonPanel.add(openXlsxButton);
+        buttonPanel.add(viewChartsButton);
         mainPanel.add(buttonPanel);
         mainPanel.add(Box.createVerticalGlue());
 
@@ -308,11 +314,12 @@ public class DetectionPanel extends JPanel {
 
     private void onFinished(DetectionResult result) {
         workingSet.setDetectedSpots(result.csvPath);
-        exportXlsxButton.setEnabled(true);
+        openXlsxButton.setEnabled(true);
+        viewChartsButton.setEnabled(true);
         showOverlay(inputImage, result.spots);
     }
 
-    private void exportXlsx() {
+    private void openXlsx() {
         Path csv = workingSet.detectedSpots();
         if (csv == null || !Files.isRegularFile(csv)) {
             logger.log("ERROR: Detection: No detection CSV available for XLSX export.");
@@ -321,9 +328,20 @@ public class DetectionPanel extends JPanel {
         String base = SimulationOutputPaths.sourceBaseForDetection(csv);
         Path output = csv.resolveSibling(
                 SimulationOutputPaths.detectionReportXlsxName(base));
-        TaskRunner.run(this, exportXlsxButton, logger, "Export XLSX Report",
-                () -> XlsxReportExporter.exportDetection(csv, output),
-                path -> logger.log("XLSX report → " + path));
+        XlsxReportOpener.show(this, openXlsxButton, logger, "Detection",
+                csv, output,
+                () -> XlsxReportExporter.exportDetection(csv, output));
+    }
+
+    private void viewCharts() {
+        final Path csv = workingSet.detectedSpots();
+        if (csv == null || !Files.isRegularFile(csv)) {
+            logger.log("ERROR: Detection: No detection CSV available for report charts.");
+            return;
+        }
+        TaskRunner.run(this, viewChartsButton, logger, "Detection Charts",
+                () -> ReportChartData.forDetection(csv),
+                data -> ReportChartsDialog.show(this, data));
     }
 
     private void reshowOverlay(JButton button) {

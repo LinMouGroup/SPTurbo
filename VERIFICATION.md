@@ -71,9 +71,11 @@
   - 高斯拟合使用 2D 对称模型，坐标单位为像素、frame 从 1 开始；NMS 半径是去重的工具参数，不是定位精度；
   - 定量拟合应在原始图或轻度背景扣除图上进行，不得在强去噪图上拟合；
   - Tracking 输入必须由面板内的 `Select CSV...` 按钮显式选择 detection CSV（source-centric 命名为 `<base>-detection.csv`），不得依赖 ImageJ 当前活动图像；
-  - Denoise / Detection / Tracking 均只保留一个主结果：Denoise 评估写入 TIFF `Info` metadata，Detection / Tracking 评估写入 CSV `#` 注释头，不得再生成 `-evaluation.csv` / `-metrics.csv` / `-ablation.csv`；`Export XLSX Report` 按需导出，不自动落盘；
+  - Denoise / Detection / Tracking 均只保留一个主结果：Denoise 评估写入 TIFF `Info` metadata，Detection / Tracking 评估写入 CSV `#` 注释头，不得再生成 `-evaluation.csv` / `-metrics.csv` / `-ablation.csv`；`Open XLSX Report` 按需导出并打开，不自动落盘；
   - Tracking 也接受显式选择的 ground truth CSV（`<base>-groundtruth.csv`）作为 **perfect-detection ablation** 输入：`TrackingCsv.readSpots()` 把 `obs_x_px/obs_y_px` 映射为 `x_px/y_px`，只保留 `visible=1` 的观测，sigma 取 `psf_sigma_px`，method 标记为 `GroundTruth`；此输入只能用于消融/诊断，不得当作真实检测性能，也不得改变 Tracking V1 linker 范围；输出命名按 source-centric 统一反推原始数据源 base（`L1_moderate-groundtruth.csv` → `L1_moderate-tracks.csv`，`sim_<runId>_groundtruth.csv` → `sim_<runId>_data-*`），从而让自动真值查找找到同目录的 GT 文件；
-  - Tracking 只写出一个 `<base>-tracks.csv`：metrics / evaluation / ablation 必须以 `section=<name>` 与 `<name>.<metric>=<value>` 的 `#` 注释头嵌入，不得再生成 `-metrics.csv` / `-evaluation.csv` / `-ablation.csv`；`TrackingCsv.readTracks()` 必须继续跳过注释头，XLSX 报告由 `Export XLSX Report` 按需导出，不自动落盘；
+  - Tracking 只写出一个 `<base>-tracks.csv`：metrics / evaluation / ablation 必须以 `section=<name>` 与 `<name>.<metric>=<value>` 的 `#` 注释头嵌入，不得再生成 `-metrics.csv` / `-evaluation.csv` / `-ablation.csv`；`TrackingCsv.readTracks()` 必须继续跳过注释头，XLSX 报告由 `Open XLSX Report` 按需导出，不自动落盘；
+  - 三个面板的 `Open XLSX Report` 必须由 `XlsxReportOpener` 统一实现：报告缺失、为空或旧于源结果文件时先在 `TaskRunner` 后台重建，再用系统默认程序打开；日志始终记录报告路径，打开失败只写 `WARNING: <模块>: ...`，不得改变导出成功状态；
+  - 三个面板的 `View Report Charts` 必须由 `ReportChartData` + `ReportChartsDialog` 统一实现，从与 XLSX 报告相同的权威来源读取指标；图表只显示真实存在的指标，无真值或没有好坏阈值的项分别显示 `n/a` / `Info`，不得伪造判定；颜色分级限定为 `Good / Warn / Bad / Info / Unavailable`，其中 L0/L1 工程边界只是回归参考，图表左下固定小字必须提示 `* Color bands are regression guides; final judgment requires human review.`；
   - Tracking V1 只允许 Hungarian/LAP 与 NN 两种 linker，Kalman / HMM 属于后续增强，不得在未验证前静默启用；
   - `maxGap` 表示允许跨越的缺失帧数，不是帧号差；`maxGap=1` 表示可跨过 1 个没有检测的帧；
   - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`；
@@ -120,7 +122,7 @@
   `RealDataCalibrator.applyTo(SimulationConfig, Result)` 只把这些值回填为模拟器参数起点；
   AI 不得把校准结果直接当作领域真相，必须由人确认后写入默认范围。
 - 每次真实数据抽检须记录：图像栈名称 / 采集日期、使用的校准 CSV、Denoise / Detection / Tracking
-  参数、上面六条人工检查项的结论与确认人。抽检清单与各模块 `Export XLSX Report` 导出的指标
+  参数、上面六条人工检查项的结论与确认人。抽检清单与各模块 `Open XLSX Report` 导出的指标
   并列保存；指标通过不等于人工抽检通过。
 - `BenchmarkThresholds` 的 L0–L3 门槛是工程回归基线，不替代真实实验判据。修改门槛必须在
   `capability-matrix.csv` 重新生成并记录理由；PSF / SNR / 密度 / 运动速度相关的门槛必须由人确认。
@@ -150,7 +152,9 @@
 - `src/test/java/com/spturbo/model/TrackingCsvTest.java`：CSV IO 自验证（检测点读取、tracks 写→读往返与 gap link 恢复、轨迹写出、指标写出）。
 - `src/test/java/com/spturbo/model/TrackingMetricsTest.java`：真值指标自验证（带 `#` 注释头的真值 CSV 解析、matched tracks、RMSE、completeness、purity）。
 - `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 路径 / run ID / 逐行状态显示自验证。
-- `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，Input 区使用紧凑 `SourcePanel` 而非多行 `JTextArea`，且 Input 区与固定参数区均使用 `FixedHeightPanel`，不得被 `BoxLayout` 垂直拉伸，`Export XLSX Report` 位于各模块操作行，Detection / Tracking 的 `Parameter Setup` 组与操作按钮顺序（`DETECT` → `Show Overlay` → `Export XLSX Report`；`TRACK` → `Show Tracks` → `Export XLSX Report`），Simulated Data 保留滚动区与 SIMULATE 按钮。
+- `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，Input 区使用紧凑 `SourcePanel` 而非多行 `JTextArea`，且 Input 区与固定参数区均使用 `FixedHeightPanel`，不得被 `BoxLayout` 垂直拉伸，`Open XLSX Report` 与 `View Report Charts` 位于各模块操作行，Detection / Tracking 的 `Parameter Setup` 组与操作按钮顺序（`DETECT` → `Show Overlay` → `Open XLSX Report` → `View Report Charts`；`TRACK` → `Show Tracks` → `Open XLSX Report` → `View Report Charts`），Simulated Data 保留滚动区与 SIMULATE 按钮。
+- `src/test/java/com/spturbo/gui/XlsxReportOpenerTest.java`：报告新鲜度合成数据自验证（当前/过期/缺失/空报告与缺失源文件均不得误复用）。
+- `src/test/java/com/spturbo/gui/ReportChartDataTest.java`：报告图表分级与来源解析自验证（高低方向边界、`Info` 与 `UNAVAILABLE` 区分、Tracking 注释头读回）。
 - `src/test/java/com/spturbo/gui/SourcePanelDropTest.java`：输入区拖放结构 / 行为自检，验证 `TransferHandler` 仅接受文件列表、拖入文件只转发一次、空列表不触发处理、单文件 / `.csv` 后缀 / 目录 / 多文件校验与英文错误日志格式。
 - `src/test/java/com/spturbo/gui/RoiEnablerTest.java`：轨迹叠加结构自检，验证尾迹按帧累积、不提前显示未来帧、不绘制十字点标记、gap link 使用虚线。
 - `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过、Denoise/Detection/Tracking Service 集成、Denoise TIFF metadata 往返、Detection/Tracking 注释头指标回读、无 sidecar 文件、三模块 XLSX 报告 sheet 结构与 source-centric 文件名自验证。

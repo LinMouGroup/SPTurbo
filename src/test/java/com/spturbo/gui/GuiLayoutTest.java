@@ -40,7 +40,7 @@ public class GuiLayoutTest {
     public void detectionButtonsAreInScrollableContent() {
         assertScrollableButtons(new DetectionPanel(),
                 "Suggest Parameters", "Show Overlay", "DETECT",
-                "Export XLSX Report");
+                "Open XLSX Report", "View Report Charts");
     }
 
     @Test
@@ -59,26 +59,28 @@ public class GuiLayoutTest {
     @Test
     public void detectionActionsFollowWorkflowOrder() {
         JPanel actions = findPanelWithDirectButtons(new DetectionPanel(),
-                "DETECT", "Show Overlay", "Export XLSX Report");
+                "DETECT", "Show Overlay", "Open XLSX Report",
+                "View Report Charts");
         assertNotNull("Expected Detection action row", actions);
         assertEquals(Arrays.asList(
-                "DETECT", "Show Overlay", "Export XLSX Report"),
+                "DETECT", "Show Overlay", "Open XLSX Report",
+                "View Report Charts"),
                 buttonTexts(actions));
     }
 
     @Test
     public void denoiseButtonsAreInScrollableContent() {
         assertScrollableButtons(new DenoisePanel(),
-                "DENOISE", "Export XLSX Report");
+                "DENOISE", "Open XLSX Report", "View Report Charts");
     }
 
     @Test
     public void denoiseActionsFollowWorkflowOrder() {
         JPanel actions = findPanelWithDirectButtons(new DenoisePanel(),
-                "DENOISE", "Export XLSX Report");
+                "DENOISE", "Open XLSX Report", "View Report Charts");
         assertNotNull("Expected Denoise action row", actions);
-        assertEquals(Arrays.asList("DENOISE", "Export XLSX Report"),
-                buttonTexts(actions));
+        assertEquals(Arrays.asList("DENOISE", "Open XLSX Report",
+                "View Report Charts"), buttonTexts(actions));
     }
 
     @Test
@@ -203,7 +205,7 @@ public class GuiLayoutTest {
     public void trackingButtonsAreInScrollableContent() {
         JPanel panel = new TrackingPanel();
         assertScrollableButtons(panel, "Suggest Parameters", "TRACK",
-                "Show Tracks", "Export XLSX Report");
+                "Show Tracks", "Open XLSX Report", "View Report Charts");
         Set<String> buttons = new HashSet<String>();
         collectButtons(panel, buttons);
         assertFalse("Open Tracks CSV button should be removed",
@@ -213,10 +215,12 @@ public class GuiLayoutTest {
     @Test
     public void trackingActionsFollowWorkflowOrder() {
         JPanel actions = findPanelWithDirectButtons(new TrackingPanel(),
-                "TRACK", "Show Tracks", "Export XLSX Report");
+                "TRACK", "Show Tracks", "Open XLSX Report",
+                "View Report Charts");
         assertNotNull("Expected Tracking action row", actions);
         assertEquals(Arrays.asList(
-                "TRACK", "Show Tracks", "Export XLSX Report"),
+                "TRACK", "Show Tracks", "Open XLSX Report",
+                "View Report Charts"),
                 buttonTexts(actions));
     }
 

@@ -53,7 +53,8 @@ public class DenoisePanel extends JPanel {
     private JTextField radiusField;
     private JCheckBox gaussianCheck;
     private JTextField sigmaField;
-    private JButton exportXlsxButton;
+    private JButton openXlsxButton;
+    private JButton viewChartsButton;
 
     public DenoisePanel() {
         this(new WorkingSet(), SptLogger.NO_OP);
@@ -88,13 +89,18 @@ public class DenoisePanel extends JPanel {
 
         JButton denoiseButton = new JButton("DENOISE");
         denoiseButton.addActionListener(e -> applyDenoise(denoiseButton));
-        exportXlsxButton = new JButton("Export XLSX Report");
-        exportXlsxButton.setName("exportXlsxReport");
-        exportXlsxButton.setEnabled(false);
-        exportXlsxButton.addActionListener(e -> exportXlsx());
+        openXlsxButton = new JButton("Open XLSX Report");
+        openXlsxButton.setName("openXlsxReport");
+        openXlsxButton.setEnabled(false);
+        openXlsxButton.addActionListener(e -> openXlsx());
+        viewChartsButton = new JButton("View Report Charts");
+        viewChartsButton.setName("viewReportCharts");
+        viewChartsButton.setEnabled(false);
+        viewChartsButton.addActionListener(e -> viewCharts());
         JPanel buttonPanel = new FixedHeightPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(denoiseButton);
-        buttonPanel.add(exportXlsxButton);
+        buttonPanel.add(openXlsxButton);
+        buttonPanel.add(viewChartsButton);
         mainPanel.add(buttonPanel);
         mainPanel.add(Box.createVerticalGlue());
 
@@ -236,11 +242,12 @@ public class DenoisePanel extends JPanel {
 
     private void onFinished(DenoiseResult result) {
         workingSet.setDenoisedTiff(result.outputPath);
-        exportXlsxButton.setEnabled(true);
+        openXlsxButton.setEnabled(true);
+        viewChartsButton.setEnabled(true);
         result.image.show();
     }
 
-    private void exportXlsx() {
+    private void openXlsx() {
         Path tiff = workingSet.denoisedTiff();
         if (tiff == null || !Files.isRegularFile(tiff)) {
             logger.log("ERROR: Denoise: No denoised TIFF available for XLSX export.");
@@ -249,9 +256,20 @@ public class DenoisePanel extends JPanel {
         String base = SimulationOutputPaths.sourceBaseForDenoise(tiff);
         Path output = tiff.resolveSibling(
                 SimulationOutputPaths.denoiseReportXlsxName(base));
-        TaskRunner.run(this, exportXlsxButton, logger, "Export XLSX Report",
-                () -> XlsxReportExporter.exportDenoise(tiff, output),
-                path -> logger.log("XLSX report → " + path));
+        XlsxReportOpener.show(this, openXlsxButton, logger, "Denoise",
+                tiff, output,
+                () -> XlsxReportExporter.exportDenoise(tiff, output));
+    }
+
+    private void viewCharts() {
+        final Path tiff = workingSet.denoisedTiff();
+        if (tiff == null || !Files.isRegularFile(tiff)) {
+            logger.log("ERROR: Denoise: No denoised TIFF available for report charts.");
+            return;
+        }
+        TaskRunner.run(this, viewChartsButton, logger, "Denoise Charts",
+                () -> ReportChartData.forDenoise(tiff),
+                data -> ReportChartsDialog.show(this, data));
     }
 
     private void setSourceText(String text) {
