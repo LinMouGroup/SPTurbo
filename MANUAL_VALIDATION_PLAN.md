@@ -18,12 +18,15 @@
   ```powershell
   Set-Location -LiteralPath 'c:/Users/hual/spt'; mvn test '-Dtest=BenchmarkRegressionTest,BenchmarkHoldoutTest'
   ```
-- 最近执行时间：2026-12-11 08:09 +08:00（含基准回归的完整套件）
-- 结果：`BenchmarkRegressionTest` / `BenchmarkHoldoutTest` 均通过；
-  完整套件 `mvn test` → `Tests run: 168, Failures: 0, Errors: 0`，`BUILD SUCCESS`。
+- 最近执行时间：2026-12-11 10:04 +08:00（拖放改动后，含基准回归的完整套件）
+- 结果：`BenchmarkRegressionTest` / `BenchmarkHoldoutTest` 均通过；显式执行
+  `mvn test "-Dtest=BenchmarkRegressionTest,BenchmarkHoldoutTest"` → `Tests run: 2, Failures: 0, Errors: 0`。
+  完整套件 `mvn test` → `Tests run: 180, Failures: 0, Errors: 0`，`BUILD SUCCESS`；新增
+  `SourcePanelDropTest` 6 项全部通过。
 - 打包部署：`mvn clean package` 生成 `SPTurbo_v20261211.jar`，已覆盖复制到
-  `C:\Users\hual\ij154-win-java8\ImageJ\plugins\`，并删除旧的 `SPTurbo_v20261210.jar`；
-  SHA256 与源文件一致：`2E9EA6C68507C89693BDBF9DDBAF9485B0A75D86560FC8B4D5EED2F287850831`。
+  `C:\Users\hual\ij154-win-java8\ImageJ\plugins\`；部署前后均确认 ImageJ 未运行，
+  JAR 大小 `19,802,813`、时间戳 `2026-12-11 10:04:34` 与源文件一致；
+  SHA256 与源文件一致：`62DA94DC30BC906B51EC372B1F58782A65727A8114BA7029F36F1E7A323AFF08`。
 - 结论：黄金真值、回归快照、能力矩阵与最新场景代码一致，L0–L3 全部 `2/2` 通过，
   **实现层无回归**。
 - 注意：此前 14:28:42 的 20 帧基线（L0_ideal 为 STATIONARY）已被本次重生成取代；
@@ -111,6 +114,20 @@ L0=5、L1=10、L2=20、L3=15。已重生成全部基准产物并重跑回归。
 - 校准输出只是模拟器参数起点，**必须由人确认后**才能写入默认范围。
 - 指标通过不等于人工抽检通过；六项任一不通过都要记录并回到步骤 4。
 
+### 3.4 GUI 文件拖放入口抽检
+
+单元测试覆盖 `TransferHandler` 与校验逻辑，但操作系统级拖放需人工在真实 ImageJ 中确认：
+
+- 从文件管理器拖一个 TIFF 到 Denoise / Detection 的 `Input Image`，拖一个 `.csv` 到 Tracking 的 `Input CSV`；
+  确认文件名显示、路径 tooltip、Working Set 状态与日志和 `Select ...` 按钮选择一致。
+- 拖入 GT CSV 时确认仍输出 perfect-detection 消融警告。
+- 拖入多个文件、目录、非 `.csv` 文件时确认被拒绝，原输入不变，日志为 `ERROR: <模块名>: <原因>`。
+- 确认 ImageJ 主窗口没有抢先截获拖放事件。
+
+结论（通过 / 不通过）：
+
+抽检人 / 日期：
+
 ---
 
 ## 4. 发现不符合时的处理流程
@@ -141,6 +158,7 @@ L0=5、L1=10、L2=20、L3=15。已重生成全部基准产物并重跑回归。
 - [x] 步骤 1 机械回归通过（已达成）
 - [ ] 步骤 2 八个场景的领域设定逐项确认并签字
 - [ ] 步骤 3 至少一幅真实图像栈完成六项抽检并记录
+- [ ] 步骤 3.4 GUI 文件拖放入口已在真实 ImageJ 中抽验
 - [ ] 步骤 4 所有不符合项已处理并重新回归
 - [ ] 抽检记录与指标文件并列保存
 

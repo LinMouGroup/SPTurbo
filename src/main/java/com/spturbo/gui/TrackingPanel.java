@@ -18,6 +18,7 @@ import ij.io.Opener;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -117,7 +118,17 @@ public class TrackingPanel extends JPanel {
         useDetectedButton.addActionListener(e -> useDetectionOutput());
         sourcePanel = new SourcePanel("Input CSV", "No file selected",
                 selectButton, useDetectedButton);
+        sourcePanel.setDropHint("Drop CSV file here");
+        sourcePanel.setFileDropHandler(this::handleDroppedFiles);
         return sourcePanel;
+    }
+
+    private void handleDroppedFiles(List<File> files) {
+        Path path = SourcePanel.singleDroppedPath(
+                files, "Tracking", logger, "csv");
+        if (path != null) {
+            setInput(path);
+        }
     }
 
     private JPanel buildPresetPanel() {

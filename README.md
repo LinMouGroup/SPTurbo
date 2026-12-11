@@ -99,6 +99,7 @@ Detection 在图像副本上用黄色圆圈标出检测点，`DETECT` 成功后�
 - `WorkingSet` 显式保存当前 run ID、最近一次显式选择的数据源 base 和上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
 - Working Set 状态由 `WorkingSet` 状态变化事件立即触发刷新，2 秒定时器仅作为兜底安全网；不再提供 `Refresh` 手动按钮。状态按行显示，每个字段一行，长文件名自动换行；事件刷新与定时刷新都只更新显示，不会自动从磁盘或活动图像推断结果来替代显式选择。`Source` 行始终显示当前数据：模拟数据为 `sim_<runId>_data`，真实数据为显式选择的输入文件 base；若已登记结果的文件名 base 不一致，则显示 `mixed (check input selections)`，底层数据源仍取最近一次显式选择。
 - Detection / Denoise / Tracking 的输入区使用单行 `SourcePanel`：文件名过长时截断显示，完整路径通过 tooltip 查看；Input 区与固定参数区使用 `FixedHeightPanel`，不会被 `BoxLayout` 垂直拉伸。
+- Denoise / Detection 的 `Input Image` 与 Tracking 的 `Input CSV` 除 `Select ...` 按钮外，还支持从操作系统文件管理器拖入单个本地文件；拖放与按钮共用同一条输入设置路径，Working Set、日志与 GT 消融警告不变。Image 由 ImageJ `Opener` 校验，CSV 必须是 `.csv`；多文件、目录或非文件项会被拒绝并按 `ERROR: <模块名>: <原因>` 写日志。拖放入口只改英文 tooltip（`Drop image file here` / `Drop CSV file here`），不新增组件、不改变布局高度；`Select ...` 按钮始终保留。
 - `Select File...` / `Select CSV...` 与对应的 `Use ... Output` 按钮统一放在路径显示正下方紧邻位置、左对齐；这样既保持“输入在左、执行/输出在右”的总体分区，又让选择按钮贴近它操作的路径框，减少视线与鼠标移动。
 - 主窗口默认 `1100×800`；各主要面板主内容可滚动，操作按钮无需用户手动拉伸窗口即可到达。
 - 所有输出 CSV 带 `#` 参数头，记录模块、算法、参数和源文件，便于复现。

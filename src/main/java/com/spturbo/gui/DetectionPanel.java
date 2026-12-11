@@ -18,6 +18,7 @@ import ij.ImagePlus;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -123,7 +124,17 @@ public class DetectionPanel extends JPanel {
         useDenoisedButton.addActionListener(e -> useDenoisedOutput());
         sourcePanel = new SourcePanel("Input Image", "No file selected",
                 selectButton, useDenoisedButton);
+        sourcePanel.setDropHint("Drop image file here");
+        sourcePanel.setFileDropHandler(this::handleDroppedFiles);
         return sourcePanel;
+    }
+
+    private void handleDroppedFiles(List<File> files) {
+        Path path = SourcePanel.singleDroppedPath(
+                files, "Detection", logger, null);
+        if (path != null) {
+            openInput(path);
+        }
     }
 
     private JPanel buildPresetPanel() {
@@ -192,6 +203,10 @@ public class DetectionPanel extends JPanel {
             return;
         }
         Path path = chooser.getSelectedFile().toPath().toAbsolutePath();
+        openInput(path);
+    }
+
+    private void openInput(Path path) {
         ImagePlus opened = new ij.io.Opener().openImage(path.toString());
         if (opened == null) {
             logger.log("ERROR: Detection: Could not open " + path);

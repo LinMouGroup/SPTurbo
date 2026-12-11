@@ -81,6 +81,7 @@
   - Working Set 状态必须逐行显示，每个字段一行；长文件名必须自动换行，不得用单行分隔符拼接导致溢出；
   - Working Set 状态变化必须由 `WorkingSet` 事件立即触发 GUI 刷新；2 秒定时器仅作兜底，不再提供 `Refresh` 手动按钮；事件刷新与定时刷新都只更新显示，不得自动从磁盘或活动图像推断结果替代显式选择；
   - Detection / Denoise / Tracking 的输入区必须使用单行 `SourcePanel`；文件名过长时允许截断，但完整路径必须通过 tooltip 可查，不得用多行 `JTextArea` 抬高输入区；`Select File...` / `Select CSV...` 与 `Use ... Output` 必须放在路径显示正下方紧邻、左对齐，不得移到整个面板底部或与路径框分居两侧。选择按钮属于输入动作而不是输出动作，必须贴近所操作的路径框，以减少视线和鼠标移动；执行/导出按钮仍留在右侧或右下操作区；
+  - Denoise / Detection 的 `Input Image` 与 Tracking 的 `Input CSV` 必须支持拖放单个本地文件作为显式输入，且须满足：`SourcePanel` 只接收 `DataFlavor.javaFileListFlavor`，拒绝文本、多文件、目录与非文件项；Image 由 ImageJ `Opener` 校验，CSV 必须校验 `.csv` 后缀；拖放必须复用按钮选择的同一 `setInput(...)` 路径，不得读取活动图像、不得改变 Working Set / 日志 / GT 消融语义；`Select ...` 按钮必须保留，英文 tooltip 不得新增组件或抬高布局；校验失败按 `ERROR: <模块名>: <原因>` 记录，由 `SourcePanelDropTest` 做结构与行为自检；
   - Input 区与固定参数区必须使用 `FixedHeightPanel` 限制最大高度，多余垂直空间由主面板底部 `Box.createVerticalGlue()` 吸收；`Radius` / `sigma` 输入框和 `Linker` 下拉框必须保持单倍行高；
   - 任何 GUI 改动后，主要操作按钮必须在默认窗口尺寸下可达，不得要求用户先手动拉伸窗口；主内容区必须使用 `JScrollPane` 或固定底栏保证按钮不遮挡，并由 `GuiLayoutTest` 做结构自检；
   - GUI 所有用户可见文本（标签、按钮、菜单、Tab、提示、日志、对话框标题与错误信息）必须使用英文；中文只允许出现在源码注释和项目文档中，不得出现在运行时界面；
@@ -150,6 +151,7 @@
 - `src/test/java/com/spturbo/model/TrackingMetricsTest.java`：真值指标自验证（带 `#` 注释头的真值 CSV 解析、matched tracks、RMSE、completeness、purity）。
 - `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 路径 / run ID / 逐行状态显示自验证。
 - `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，Input 区使用紧凑 `SourcePanel` 而非多行 `JTextArea`，且 Input 区与固定参数区均使用 `FixedHeightPanel`，不得被 `BoxLayout` 垂直拉伸，`Export XLSX Report` 位于各模块操作行，Detection / Tracking 的 `Parameter Setup` 组与操作按钮顺序（`DETECT` → `Show Overlay` → `Export XLSX Report`；`TRACK` → `Show Tracks` → `Export XLSX Report`），Simulated Data 保留滚动区与 SIMULATE 按钮。
+- `src/test/java/com/spturbo/gui/SourcePanelDropTest.java`：输入区拖放结构 / 行为自检，验证 `TransferHandler` 仅接受文件列表、拖入文件只转发一次、空列表不触发处理、单文件 / `.csv` 后缀 / 目录 / 多文件校验与英文错误日志格式。
 - `src/test/java/com/spturbo/gui/RoiEnablerTest.java`：轨迹叠加结构自检，验证尾迹按帧累积、不提前显示未来帧、不绘制十字点标记、gap link 使用虚线。
 - `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过、Denoise/Detection/Tracking Service 集成、Denoise TIFF metadata 往返、Detection/Tracking 注释头指标回读、无 sidecar 文件、三模块 XLSX 报告 sheet 结构与 source-centric 文件名自验证。
 - `src/test/java/com/spturbo/evaluation/RealDataCalibratorTest.java`：真实数据校准合成数据自验证（背景 / 噪声 / PSF sigma / 峰值估计、模拟器参数回填、CSV 格式、非法输入）。

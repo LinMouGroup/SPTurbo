@@ -15,9 +15,11 @@ import ij.io.Opener;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -112,7 +114,17 @@ public class DenoisePanel extends JPanel {
         useSimulatedButton.addActionListener(e -> useSimulatedOutput());
         sourcePanel = new SourcePanel("Input Image", "No file selected",
                 selectButton, useSimulatedButton);
+        sourcePanel.setDropHint("Drop image file here");
+        sourcePanel.setFileDropHandler(this::handleDroppedFiles);
         return sourcePanel;
+    }
+
+    private void handleDroppedFiles(List<File> files) {
+        Path path = SourcePanel.singleDroppedPath(
+                files, "Denoise", logger, null);
+        if (path != null) {
+            openInput(path);
+        }
     }
 
     private JPanel buildRollingBallPanel() {
@@ -152,6 +164,10 @@ public class DenoisePanel extends JPanel {
             return;
         }
         Path path = chooser.getSelectedFile().toPath().toAbsolutePath();
+        openInput(path);
+    }
+
+    private void openInput(Path path) {
         ImagePlus opened = new Opener().openImage(path.toString());
         if (opened == null) {
             logger.log("ERROR: Denoise: Could not open " + path);

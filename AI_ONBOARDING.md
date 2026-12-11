@@ -37,6 +37,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 - **Detection**：显式选输入图像，输出 `<base>-detection.csv`，评估写入 CSV `#` 注释头，成功后自动叠加黄色圆圈，`Show Overlay` 可手动重新显示；XLSX 报告为 `<base>-detection-report.xlsx`。
 - **Tracking**：显式选 detection CSV，只输出 `<base>-tracks.csv`；metrics / evaluation / ablation 作为 `#` 注释头嵌入，`Export XLSX Report` 按需生成 `<base>-tracking-report.xlsx`；
   成功后自动从该 CSV 推导轨迹并在 TIFF 副本上叠加彩色尾迹，`Show Tracks` 可手动重新显示。
+- **输入拖放**：Denoise / Detection 的 `Input Image` 与 Tracking 的 `Input CSV` 也支持从文件管理器拖入单个本地文件；它走与 `Select ...` 相同的 `setInput(...)` 路径，Working Set、日志与 GT 消融警告不变，不读取 ImageJ 活动图像。
 - **Working Set** 只显示主结果状态，不再显示 `Evaluation` 行；`Use ... Output` 必须由用户显式点击，插件启动时不读取活动图像；状态变化由事件立即刷新，2 秒定时器仅兜底，无手动 `Refresh` 按钮。
 - 所有长任务走 `TaskRunner`（`SwingWorker`），日志进底部 `LogPanel`；逐帧进度格式固定为 `frame N of M`。
 
@@ -52,11 +53,13 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 | GUI 布局 | 主窗口默认 1100×800，主要按钮必须免拉伸可达；`GuiLayoutTest` 做结构自检 | 固化规则 |
 | 结果叠加一致性 | Detection / Tracking 成功后自动显示结果叠加；按钮统一为 `Show Overlay` / `Show Tracks`，用于手动显示或关闭后重新显示；自动叠加失败只写警告、不改变主任务成功状态 | 2026-12-11 用户确认，已写入 `VERIFICATION.md` §3 |
 | 输入按钮布局 | `Select File...` / `Select CSV...` 与 `Use ... Output` 放在路径显示正下方紧邻、左对齐；执行/导出按钮仍在右侧或右下 | 选择按钮属于输入动作，应贴近被操作的路径框；保持“输入在左、执行/输出在右”的总体分区，同时减少视线和鼠标移动 |
+| 输入拖放 | Denoise / Detection 的 `Input Image`、Tracking 的 `Input CSV` 支持拖入单个本地文件；与 `Select ...` 共用 `setInput(...)`，Image 由 `Opener` 校验，CSV 必须 `.csv`；拒绝多文件 / 目录 / 文本，英文 tooltip 不新增组件 | 2026-12-11 用户确认并实现；减少一次文件对话框导航，同时保持“显式选择输入、不读活动图像”的契约 |
 | Working Set 刷新 | 状态变化由 `WorkingSet` 事件立即触发 GUI 刷新；2 秒定时器只作兜底；无手动 `Refresh` 按钮 | 手动按钮与定时器执行同一刷新函数，且不扫描磁盘，功能重复、价值低；事件驱动更直接 |
 | 日志降噪 | 只记录用户事件；保留固定启动日志、逐帧进度、GT perfect-detection 警告；同一错误一条日志、一个 `ERROR:` 前缀 | 实现细节、内部状态、重复摘要和 preset 选择会淹没用户真正关心的结果与错误；保留项都是用户反馈或领域安全提示 |
 | 进度/日志 | 禁止百分比；`TaskRunner` 不打通用起止日志；错误格式 `ERROR: <模块>: <原因>` | 固化规则 |
 | Tracking V1 | 只允许 NN / Hungarian(LAP) + max displacement + gap closing + min track length | `VERIFICATION.md` §10；Kalman / HMM 明确不属于 V1 |
 | GT CSV 作为 Tracking 输入 | 显式选择的 GT CSV 映射 `obs_x_px/obs_y_px` 为完美检测，只保留 `visible=1`，仅用于消融/诊断；输出按原始数据源 base 命名，Show Tracks 与自动真值查找都使用该 base | 2026-12-10 用户确认，已写入 `VERIFICATION.md` §3 |
+| GT 文件后缀 | 保留 `-groundtruth.csv` / `_groundtruth.csv` 作为规范后缀，不用 `-GT.csv` 替代；若日后支持 `-GT.csv`，只能作为可选输入别名，不改变输出命名 | 2026-12-11 用户确认；现有文档、测试、benchmark 产物与自动真值查找均依赖该后缀 |
 | Kalman / HMM | 加入前必须先更新 `VERIFICATION.md`、补合成数据测试、与 V1 baseline 做 RMSE / identity switch 对比 | 固化规则，不得静默启用 |
 | Analysis / P2 | Analysis 占位；Kalman linker、HMM/Viterbi、更完整评估、Analysis 面板均未实现 | README「后续规划（P2）」 |
 | Phase 4 分级 | L0–L3 是**数据集难度**，与 `ErrorAttribution` 的 L0/L1/L2 **消融层不是同一概念** | 历史上同名易混淆 |
