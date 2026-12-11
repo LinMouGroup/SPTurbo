@@ -79,7 +79,8 @@
   - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`；
   - GUI 启动时不自动读取活动图像；`WorkingSet` 中的上一步结果必须由用户点击 `Use ... Output` 显式选用；
   - Working Set 状态必须逐行显示，每个字段一行；长文件名必须自动换行，不得用单行分隔符拼接导致溢出；
-  - Detection / Denoise / Tracking 的输入文件名必须完整显示并自动换行，不得用省略号截断；
+  - Detection / Denoise / Tracking 的输入区必须使用单行 `SourcePanel`；文件名过长时允许截断，但完整路径必须通过 tooltip 可查，不得用多行 `JTextArea` 抬高输入区；
+  - Input 区与固定参数区必须使用 `FixedHeightPanel` 限制最大高度，多余垂直空间由主面板底部 `Box.createVerticalGlue()` 吸收；`Radius` / `sigma` 输入框和 `Linker` 下拉框必须保持单倍行高；
   - 任何 GUI 改动后，主要操作按钮必须在默认窗口尺寸下可达，不得要求用户先手动拉伸窗口；主内容区必须使用 `JScrollPane` 或固定底栏保证按钮不遮挡，并由 `GuiLayoutTest` 做结构自检；
   - GUI 所有用户可见文本（标签、按钮、菜单、Tab、提示、日志、对话框标题与错误信息）必须使用英文；中文只允许出现在源码注释和项目文档中，不得出现在运行时界面；
   - 所有长任务必须通过 `TaskRunner`（SwingWorker）在后台执行，不得阻塞 EDT；可耗时超过数秒的任务必须通过 `ProgressSink` 发布分阶段进度，并在 `LogPanel` 以滚动文字显示；图像栈处理阶段必须**每帧**输出进度；
@@ -145,7 +146,7 @@
 - `src/test/java/com/spturbo/model/TrackingCsvTest.java`：CSV IO 自验证（检测点读取、tracks 写→读往返与 gap link 恢复、轨迹写出、指标写出）。
 - `src/test/java/com/spturbo/model/TrackingMetricsTest.java`：真值指标自验证（带 `#` 注释头的真值 CSV 解析、matched tracks、RMSE、completeness、purity）。
 - `src/test/java/com/spturbo/api/ConfigTest.java`：Config builder 默认值、非法参数与 WorkingSet 路径 / run ID / 逐行状态显示自验证。
-- `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，`Export XLSX Report` 位于各模块操作行，Detection / Tracking 的 `Parameter Setup` 组与操作按钮顺序（`TRACK` → `Show Tracks` → `Export XLSX Report`），Simulated Data 保留滚动区与 SIMULATE 按钮。
+- `src/test/java/com/spturbo/gui/GuiLayoutTest.java`：GUI 结构自检，验证 Detection / Denoise / Tracking 的主要按钮位于可滚动内容区，Input 区使用紧凑 `SourcePanel` 而非多行 `JTextArea`，且 Input 区与固定参数区均使用 `FixedHeightPanel`，不得被 `BoxLayout` 垂直拉伸，`Export XLSX Report` 位于各模块操作行，Detection / Tracking 的 `Parameter Setup` 组与操作按钮顺序（`TRACK` → `Show Tracks` → `Export XLSX Report`），Simulated Data 保留滚动区与 SIMULATE 按钮。
 - `src/test/java/com/spturbo/gui/RoiEnablerTest.java`：轨迹叠加结构自检，验证尾迹按帧累积、不提前显示未来帧、不绘制十字点标记、gap link 使用虚线。
 - `src/test/java/com/spturbo/service/ServiceCsvTest.java`：CSV 参数头、注释行跳过、Denoise/Detection/Tracking Service 集成、Denoise TIFF metadata 往返、Detection/Tracking 注释头指标回读、无 sidecar 文件、三模块 XLSX 报告 sheet 结构与 source-centric 文件名自验证。
 - `src/test/java/com/spturbo/evaluation/RealDataCalibratorTest.java`：真实数据校准合成数据自验证（背景 / 噪声 / PSF sigma / 峰值估计、模拟器参数回填、CSV 格式、非法输入）。

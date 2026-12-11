@@ -14,7 +14,6 @@ import ij.io.Opener;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.GridLayout;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +28,6 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.border.EmptyBorder;
 
@@ -48,7 +46,7 @@ public class DenoisePanel extends JPanel {
     private Path inputPath;
     private ImagePlus inputImage;
 
-    private JTextArea sourceLabel;
+    private SourcePanel sourcePanel;
     private JCheckBox rollingBallCheck;
     private JTextField radiusField;
     private JCheckBox gaussianCheck;
@@ -92,10 +90,11 @@ public class DenoisePanel extends JPanel {
         exportXlsxButton.setName("exportXlsxReport");
         exportXlsxButton.setEnabled(false);
         exportXlsxButton.addActionListener(e -> exportXlsx());
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel buttonPanel = new FixedHeightPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(denoiseButton);
         buttonPanel.add(exportXlsxButton);
         mainPanel.add(buttonPanel);
+        mainPanel.add(Box.createVerticalGlue());
 
         JScrollPane scrollPane = new JScrollPane(mainPanel);
         scrollPane.setBorder(null);
@@ -107,28 +106,17 @@ public class DenoisePanel extends JPanel {
     }
 
     private JPanel buildSourcePanel() {
-        JPanel panel = new JPanel(new BorderLayout(4, 2));
-        panel.setBorder(BorderFactory.createTitledBorder("Input Image"));
-
-        sourceLabel = createSourceLabel();
-
         JButton selectButton = new JButton("Select File...");
         selectButton.addActionListener(e -> selectFile());
         JButton useSimulatedButton = new JButton("Use Simulated Output");
         useSimulatedButton.addActionListener(e -> useSimulatedOutput());
-
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        buttonPanel.add(selectButton);
-        buttonPanel.add(Box.createHorizontalStrut(4));
-        buttonPanel.add(useSimulatedButton);
-
-        panel.add(sourceLabel, BorderLayout.NORTH);
-        panel.add(buttonPanel, BorderLayout.SOUTH);
-        return panel;
+        sourcePanel = new SourcePanel("Input Image", "No file selected",
+                selectButton, useSimulatedButton);
+        return sourcePanel;
     }
 
     private JPanel buildRollingBallPanel() {
-        JPanel panel = new JPanel(new GridLayout(0, 2, 4, 2));
+        JPanel panel = new FixedHeightPanel(new GridLayout(0, 2, 4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Rolling Ball Background"));
 
         rollingBallCheck = new JCheckBox("Enable", true);
@@ -142,7 +130,7 @@ public class DenoisePanel extends JPanel {
     }
 
     private JPanel buildGaussianPanel() {
-        JPanel panel = new JPanel(new GridLayout(0, 2, 4, 2));
+        JPanel panel = new FixedHeightPanel(new GridLayout(0, 2, 4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Gaussian Blur"));
 
         gaussianCheck = new JCheckBox("Enable", true);
@@ -252,22 +240,8 @@ public class DenoisePanel extends JPanel {
                 path -> logger.log("XLSX report → " + path));
     }
 
-    private static JTextArea createSourceLabel() {
-        JTextArea area = new JTextArea("No file selected");
-        area.setEditable(false);
-        area.setFocusable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(false);
-        area.setOpaque(false);
-        area.setBorder(null);
-        area.setRows(2);
-        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        return area;
-    }
-
     private void setSourceText(String text) {
-        sourceLabel.setText(text);
-        sourceLabel.setCaretPosition(0);
+        sourcePanel.setText(text);
     }
 
     private String describe(ImagePlus imp) {

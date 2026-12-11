@@ -18,11 +18,12 @@
   ```powershell
   Set-Location -LiteralPath 'c:/Users/hual/spt'; mvn test '-Dtest=BenchmarkRegressionTest,BenchmarkHoldoutTest'
   ```
-- 最近执行时间：2026-12-10 14:52:07 +08:00（含基准回归的完整套件）
+- 最近执行时间：2026-12-11 08:09 +08:00（含基准回归的完整套件）
 - 结果：`BenchmarkRegressionTest` / `BenchmarkHoldoutTest` 均通过；
-  完整套件 `mvn clean test` → `Tests run: 160, Failures: 0, Errors: 0`，`BUILD SUCCESS`。
-- 打包部署：`mvn clean package` 生成 `SPTurbo_v20261210.jar`，已覆盖复制到
-  `C:\Users\hual\ij154-win-java8\ImageJ\plugins\`，SHA256 与源文件一致。
+  完整套件 `mvn test` → `Tests run: 168, Failures: 0, Errors: 0`，`BUILD SUCCESS`。
+- 打包部署：`mvn clean package` 生成 `SPTurbo_v20261211.jar`，已覆盖复制到
+  `C:\Users\hual\ij154-win-java8\ImageJ\plugins\`，并删除旧的 `SPTurbo_v20261210.jar`；
+  SHA256 与源文件一致：`2E9EA6C68507C89693BDBF9DDBAF9485B0A75D86560FC8B4D5EED2F287850831`。
 - 结论：黄金真值、回归快照、能力矩阵与最新场景代码一致，L0–L3 全部 `2/2` 通过，
   **实现层无回归**。
 - 注意：此前 14:28:42 的 20 帧基线（L0_ideal 为 STATIONARY）已被本次重生成取代；
@@ -77,7 +78,8 @@ L0=5、L1=10、L2=20、L3=15。已重生成全部基准产物并重跑回归。
 ## 3. 真实 SPT 图像栈抽检（待执行）
 
 按 `VERIFICATION.md` §4 六项逐条记录。每次抽检保存为与本计划同目录的独立记录，
-并与对应的 `<base>-evaluation.csv` / `<base>-ablation.csv` 并列存放。
+并与对应模块 `Export XLSX Report` 导出的 `<base>-denoise-report.xlsx` /
+`<base>-detection-report.xlsx` / `<base>-tracking-report.xlsx` 并列存放。
 
 ### 3.1 元数据
 

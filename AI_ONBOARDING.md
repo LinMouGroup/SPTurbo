@@ -293,7 +293,7 @@ Phase 0–4 的五阶段计划、讨论过程与 L0–L3 校验结果**已完整
 - `DetectionEvaluator.evaluate(List<Spot> detected, GroundTruth gt, ...)` → precision / recall、定位误差、sigma 误差、按亮度分层的漏检率（可直接复用 `Spot` 已有的 `x/y/sigma/amplitude/snr` 与 `TrackingCsv.readDetectionSpots`）
 - `TrackingEvaluator.evaluate(TrackingProcessor.Result, GroundTruth gt)` → 承接 `TrackingMetrics` 现有 RMSE / completeness / purity，并补 identity switch、track fragmentation；`TrackingMetrics` 委托给它
 - `ErrorAttribution`：用 GT 直接生成“完美 detection CSV”喂 Tracking → 测 Tracking 自身误差上限；逐层替换为真实模块，算出每层引入的误差增量
-- 三个 Service 加可选 GT 参数重载，输出 `<base>-evaluation.csv`；各面板日志记录本层摘要
+- 三个 Service 加可选 GT 参数重载；评估写入各自主结果的注释头 / TIFF metadata，不再输出 `<base>-evaluation.csv`；各面板日志记录本层摘要
 - `TrackingMetrics` 现有匹配逻辑有两个已知弱点（无空间门限、贪心一对一），在评估器升级时一并处理并保留旧行为对照
 
 **验收**：每个 evaluator 有已知答案的合成数据单测；ablation 测试能复现“完美上游误差接近零”。

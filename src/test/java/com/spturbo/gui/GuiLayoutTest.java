@@ -14,10 +14,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
 import javax.swing.border.TitledBorder;
 
 import org.junit.Test;
@@ -71,6 +73,49 @@ public class GuiLayoutTest {
         assertNotNull("Expected Denoise action row", actions);
         assertEquals(Arrays.asList("DENOISE", "Export XLSX Report"),
                 buttonTexts(actions));
+    }
+
+    @Test
+    public void inputAreasUseCompactSourcePanels() {
+        assertCompactSourcePanel(new DetectionPanel(), "Input Image");
+        assertCompactSourcePanel(new DenoisePanel(), "Input Image");
+        assertCompactSourcePanel(new TrackingPanel(), "Input CSV");
+    }
+
+    @Test
+    public void parameterPanelsDoNotStretchVertically() {
+        assertFixedHeight(findPanelWithTitle(
+                new DenoisePanel(), "Rolling Ball Background"));
+        assertFixedHeight(findPanelWithTitle(
+                new DenoisePanel(), "Gaussian Blur"));
+        assertFixedHeight(findPanelWithTitle(
+                new DetectionPanel(), "Parameter Setup"));
+        assertFixedHeight(findPanelWithTitle(
+                new DetectionPanel(), "Blob Detection"));
+        assertFixedHeight(findPanelWithTitle(
+                new TrackingPanel(), "Parameter Setup"));
+        assertFixedHeight(findPanelWithTitle(
+                new TrackingPanel(), "Frame Linking"));
+    }
+
+    @Test
+    public void sourcePanelDoesNotStretchVertically() {
+        JPanel host = new JPanel();
+        host.setLayout(new BoxLayout(host, BoxLayout.Y_AXIS));
+        SourcePanel source = new SourcePanel("Input CSV", "No file selected",
+                new JButton("Select CSV..."),
+                new JButton("Use Detection Output"));
+        JPanel filler = new JPanel();
+        host.add(source);
+        host.add(filler);
+        host.setSize(800, 400);
+        host.doLayout();
+
+        assertTrue("Input area should stay at preferred height, got "
+                + source.getBounds().height,
+                source.getBounds().height <= source.getPreferredSize().height + 2);
+        assertTrue("Extra space should go to the filler",
+                filler.getBounds().height > 300);
     }
 
     @Test
@@ -246,6 +291,35 @@ public class GuiLayoutTest {
             }
         }
         return null;
+    }
+
+    private static void assertFixedHeight(JPanel panel) {
+        assertNotNull("Expected fixed-height panel", panel);
+        assertEquals("Panel maximum height should equal preferred height",
+                panel.getPreferredSize().height,
+                panel.getMaximumSize().height);
+    }
+
+    private static void assertCompactSourcePanel(JPanel panel, String title) {
+        JPanel source = findPanelWithTitle(panel, title);
+        assertNotNull("Expected compact source panel: " + title, source);
+        assertTrue("Expected SourcePanel instance", source instanceof SourcePanel);
+        assertFalse("Source area should not use a tall JTextArea",
+                containsTextArea(source));
+    }
+
+    private static boolean containsTextArea(Component component) {
+        if (component instanceof JTextArea) {
+            return true;
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                if (containsTextArea(child)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void collectButtons(Component component, Set<String> found) {

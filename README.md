@@ -94,7 +94,7 @@ Detection 在图像副本上用黄色圆圈标出检测点。Detection 面板的
 - GUI 只收集参数与展示结果；算法调度、CSV 写出和日志由 `com.spturbo.service` 完成。
 - `WorkingSet` 显式保存当前 run ID、最近一次显式选择的数据源 base 和上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
 - Working Set 状态每 2 秒自动刷新一次，也可点 `Refresh` 手动刷新；状态按行显示，每个字段一行，长文件名自动换行；自动刷新只更新显示，不会自动从磁盘或活动图像推断结果来替代显式选择。`Source` 行始终显示当前数据：模拟数据为 `sim_<runId>_data`，真实数据为显式选择的输入文件 base；若已登记结果的文件名 base 不一致，则显示 `mixed (check input selections)`，底层数据源仍取最近一次显式选择。
-- Detection / Denoise / Tracking 的输入文件名完整显示并自动换行，不使用省略号截断。
+- Detection / Denoise / Tracking 的输入区使用单行 `SourcePanel`：文件名过长时截断显示，完整路径通过 tooltip 查看；Input 区与固定参数区使用 `FixedHeightPanel`，不会被 `BoxLayout` 垂直拉伸。
 - 主窗口默认 `1100×800`；各主要面板主内容可滚动，操作按钮无需用户手动拉伸窗口即可到达。
 - 所有输出 CSV 带 `#` 参数头，记录模块、算法、参数和源文件，便于复现。
 

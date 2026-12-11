@@ -17,7 +17,6 @@ import ij.io.Opener;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.GridLayout;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -35,7 +34,6 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.border.EmptyBorder;
@@ -52,7 +50,7 @@ public class TrackingPanel extends JPanel {
     private final SptLogger logger;
 
     private Path inputCsv;
-    private JTextArea sourceLabel;
+    private SourcePanel sourcePanel;
     private JComboBox<String> presetCombo;
     private JComboBox<String> linkerCombo;
     private JTextField maxDisplacementField;
@@ -96,11 +94,12 @@ public class TrackingPanel extends JPanel {
         exportXlsxButton.setEnabled(false);
         exportXlsxButton.addActionListener(e -> exportXlsx());
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel buttonPanel = new FixedHeightPanel(new FlowLayout(FlowLayout.RIGHT));
         buttonPanel.add(trackButton);
         buttonPanel.add(showTracksButton);
         buttonPanel.add(exportXlsxButton);
         mainPanel.add(buttonPanel);
+        mainPanel.add(Box.createVerticalGlue());
 
         JScrollPane scrollPane = new JScrollPane(mainPanel);
         scrollPane.setBorder(null);
@@ -112,27 +111,17 @@ public class TrackingPanel extends JPanel {
     }
 
     private JPanel buildSourcePanel() {
-        JPanel panel = new JPanel(new BorderLayout(4, 2));
-        panel.setBorder(BorderFactory.createTitledBorder("Input CSV"));
-
-        sourceLabel = createSourceLabel();
         JButton selectButton = new JButton("Select CSV...");
         selectButton.addActionListener(e -> selectCsv());
         JButton useDetectedButton = new JButton("Use Detection Output");
         useDetectedButton.addActionListener(e -> useDetectionOutput());
-
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        buttonPanel.add(selectButton);
-        buttonPanel.add(Box.createHorizontalStrut(4));
-        buttonPanel.add(useDetectedButton);
-
-        panel.add(sourceLabel, BorderLayout.NORTH);
-        panel.add(buttonPanel, BorderLayout.SOUTH);
-        return panel;
+        sourcePanel = new SourcePanel("Input CSV", "No file selected",
+                selectButton, useDetectedButton);
+        return sourcePanel;
     }
 
     private JPanel buildPresetPanel() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        JPanel panel = new FixedHeightPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         panel.setBorder(BorderFactory.createTitledBorder("Parameter Setup"));
         presetCombo = new JComboBox<>(new String[]{
                 "Normal", "Slow Diffusion", "Blinking"});
@@ -146,7 +135,7 @@ public class TrackingPanel extends JPanel {
     }
 
     private JPanel buildLinkerPanel() {
-        JPanel panel = new JPanel(new GridLayout(0, 2, 4, 2));
+        JPanel panel = new FixedHeightPanel(new GridLayout(0, 2, 4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Frame Linking"));
 
         linkerCombo = new JComboBox<>(new String[]{
@@ -157,7 +146,7 @@ public class TrackingPanel extends JPanel {
     }
 
     private JPanel buildFilterPanel() {
-        JPanel panel = new JPanel(new GridLayout(0, 2, 4, 2));
+        JPanel panel = new FixedHeightPanel(new GridLayout(0, 2, 4, 2));
         panel.setBorder(BorderFactory.createTitledBorder("Track Constraints"));
 
         maxDisplacementField = new JTextField("10");
@@ -368,21 +357,7 @@ public class TrackingPanel extends JPanel {
         }
     }
 
-    private static JTextArea createSourceLabel() {
-        JTextArea area = new JTextArea("No file selected");
-        area.setEditable(false);
-        area.setFocusable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(false);
-        area.setOpaque(false);
-        area.setBorder(null);
-        area.setRows(2);
-        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        return area;
-    }
-
     private void setSourceText(String text) {
-        sourceLabel.setText(text);
-        sourceLabel.setCaretPosition(0);
+        sourcePanel.setText(text);
     }
 }
