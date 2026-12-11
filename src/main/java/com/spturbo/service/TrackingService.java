@@ -121,7 +121,6 @@ public final class TrackingService {
                 + (metrics.groundTruthAvailable ? "yes" : "no");
         log.log(summary);
         log.log("Tracks → " + tracksPath);
-        log.log("Metrics and evaluation embedded in tracks CSV header.");
 
         List<Track> tracks = result.tracks;
         return new TrackingResult(tracks, metrics, tracksPath, summary,

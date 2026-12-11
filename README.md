@@ -3,6 +3,8 @@
 > **⚠ 强制阅读（AI 会话）**：读完本 README 后，**必须立即继续阅读并严格遵守** [`VERIFICATION.md`](./VERIFICATION.md)（验证分层、强制机械化测试、领域规则由人确认）。凡改动 `com.spturbo.*` 前，须先读完本文件与 `VERIFICATION.md` 并遵守其全部约定；**不得仅凭本 README 开工**。
 >
 > 读完上述两份文件后，继续阅读 [`AI_ONBOARDING.md`](./AI_ONBOARDING.md)：它记录仅靠代码读不出来的产品意图、决策历史、当前缺口与待确认项。
+>
+> **AI 会话协作协议**：先回答问题、讨论清楚后再动手；任何代码或文档改动前必须得到用户明确确认。详见 [`VERIFICATION.md`](./VERIFICATION.md) §8。
 
 SPTurbo 是一个基于 Maven 标准目录结构的小型 Java 项目，主要源码位于 `src/main/java`，构建结果输出到 `target/`。
 它是一个 ImageJ 1.x 插件，菜单入口为 `Plugins > SPTurbo`。当前已实现 **Simulated Data**、**Denoise**、**Detection** 与 **Tracking** 四个面板；
@@ -90,11 +92,13 @@ Detection 在图像副本上用黄色圆圈标出检测点。Detection 面板的
 - 所有长任务通过 `TaskRunner`（`SwingWorker`）在后台执行，日志统一进入底部 `LogPanel`。
 - `LogPanel` 用滚动文字显示任务阶段；Simulated Data、Denoise 与 Detection 都会发布分阶段文字进度，逐帧进度统一为 `frame N of M` 格式（帧号 / 总帧数），不使用百分比。
 - 图像栈渲染阶段每帧输出 `Rendering image stack: frame N of M`，避免长时间无反馈。
+- `LogPanel` 只显示用户关心的事件：用户操作、任务开始与结果、错误/警告、逐帧进度和 GT 消融警告；固定启动日志 `SPTurbo workbench ready.` 是例外。Working Set 内部状态、CSV/metadata 写入说明、preset 选择、中间产物与重复摘要不写日志；同一错误只输出一条并只有一个 `ERROR:` 前缀。
 - 各模块通过 immutable `Config` 对象传参，通过 `Result` 对象返回，避免长参数列表。
 - GUI 只收集参数与展示结果；算法调度、CSV 写出和日志由 `com.spturbo.service` 完成。
 - `WorkingSet` 显式保存当前 run ID、最近一次显式选择的数据源 base 和上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
-- Working Set 状态每 2 秒自动刷新一次，也可点 `Refresh` 手动刷新；状态按行显示，每个字段一行，长文件名自动换行；自动刷新只更新显示，不会自动从磁盘或活动图像推断结果来替代显式选择。`Source` 行始终显示当前数据：模拟数据为 `sim_<runId>_data`，真实数据为显式选择的输入文件 base；若已登记结果的文件名 base 不一致，则显示 `mixed (check input selections)`，底层数据源仍取最近一次显式选择。
+- Working Set 状态由 `WorkingSet` 状态变化事件立即触发刷新，2 秒定时器仅作为兜底安全网；不再提供 `Refresh` 手动按钮。状态按行显示，每个字段一行，长文件名自动换行；事件刷新与定时刷新都只更新显示，不会自动从磁盘或活动图像推断结果来替代显式选择。`Source` 行始终显示当前数据：模拟数据为 `sim_<runId>_data`，真实数据为显式选择的输入文件 base；若已登记结果的文件名 base 不一致，则显示 `mixed (check input selections)`，底层数据源仍取最近一次显式选择。
 - Detection / Denoise / Tracking 的输入区使用单行 `SourcePanel`：文件名过长时截断显示，完整路径通过 tooltip 查看；Input 区与固定参数区使用 `FixedHeightPanel`，不会被 `BoxLayout` 垂直拉伸。
+- `Select File...` / `Select CSV...` 与对应的 `Use ... Output` 按钮统一放在路径显示正下方紧邻位置、左对齐；这样既保持“输入在左、执行/输出在右”的总体分区，又让选择按钮贴近它操作的路径框，减少视线与鼠标移动。
 - 主窗口默认 `1100×800`；各主要面板主内容可滚动，操作按钮无需用户手动拉伸窗口即可到达。
 - 所有输出 CSV 带 `#` 参数头，记录模块、算法、参数和源文件，便于复现。
 

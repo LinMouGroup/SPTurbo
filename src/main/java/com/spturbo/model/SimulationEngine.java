@@ -79,7 +79,6 @@ public final class SimulationEngine {
         }
         config.validate();
 
-        ProgressSink out = progress == null ? (percent, message) -> { } : progress;
         List<MotionModel> models = config.selectedModels;
         int nParticles = config.particleCount;
 
@@ -91,21 +90,14 @@ public final class SimulationEngine {
             particle.validate();
             config.particles.add(particle);
         }
-        out.publish(15, "Particle parameters generated.");
 
         List<double[][]> trueTrajs = new ArrayList<>(nParticles);
         List<TrajectoryGenerator> generators = new ArrayList<>(nParticles);
-        int reportEvery = Math.max(1, nParticles / 10);
         for (int p = 0; p < nParticles; p++) {
             TrajectoryGenerator gen = TrajectoryGenerator.create(
                     config.particles.get(p), config.frames, config.dt, rand);
             generators.add(gen);
             trueTrajs.add(gen.generate());
-            if ((p + 1) % reportEvery == 0 || p == nParticles - 1) {
-                int percent = 15 + (int) (35.0 * (p + 1) / nParticles);
-                out.publish(percent,
-                        "Generating true trajectories: " + (p + 1) + "/" + nParticles);
-            }
         }
 
         double maxCoord = config.resolution * config.pixelSize;
@@ -167,11 +159,6 @@ public final class SimulationEngine {
                         .build());
             }
             obsTrajs.add(obsT);
-            if ((p + 1) % reportEvery == 0 || p == nParticles - 1) {
-                int percent = 50 + (int) (35.0 * (p + 1) / nParticles);
-                out.publish(percent,
-                        "Adding localization error: " + (p + 1) + "/" + nParticles);
-            }
         }
 
         GroundTruth groundTruth = GroundTruth.builder()
@@ -209,7 +196,6 @@ public final class SimulationEngine {
         ImagePlus image = ImageGenerator.generate(
                 obsTrajs, config.particles, config, frameProgress,
                 visibility, rand);
-        out.publish(95, "Image stack rendered.");
 
         return new Result(config.particles, trueTrajs, obsTrajs, image,
                 groundTruth, visibility);

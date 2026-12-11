@@ -181,7 +181,6 @@ public class DetectionPanel extends JPanel {
             snrField.setText("5");
             nmsField.setText("3");
         }
-        logger.log("Detection preset: " + preset);
     }
 
     private void selectFile() {
@@ -296,8 +295,6 @@ public class DetectionPanel extends JPanel {
         workingSet.setDetectedSpots(result.csvPath);
         exportXlsxButton.setEnabled(true);
         showOverlay(inputImage, result.spots);
-        logger.log("Detection output registered in Working Set: "
-                + result.csvPath);
     }
 
     private void exportXlsx() {

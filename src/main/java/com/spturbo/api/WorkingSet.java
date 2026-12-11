@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.spturbo.model.SimulationOutputPaths;
 
@@ -20,6 +22,8 @@ public final class WorkingSet {
 
     private static final String MIXED = "mixed (check input selections)";
 
+    private final List<Runnable> changeListeners = new CopyOnWriteArrayList<Runnable>();
+
     /** 当前 SPTurbo run ID，所有结果文件共用 */
     private String runId;
 
@@ -32,12 +36,31 @@ public final class WorkingSet {
     private Path detectedSpots;
     private Path tracksCsv;
 
+    /**
+     * 注册状态变化监听器。状态只在真正改变时通知；回调可能发生在后台线程，
+     * GUI 监听器应自行切回 EDT。
+     */
+    public void addChangeListener(Runnable listener) {
+        if (listener == null) {
+            throw new IllegalArgumentException("listener must not be null");
+        }
+        changeListeners.add(listener);
+    }
+
+    public void removeChangeListener(Runnable listener) {
+        changeListeners.remove(listener);
+    }
+
     public synchronized String runId() {
         return runId;
     }
 
     public synchronized void setRunId(String value) {
-        this.runId = value;
+        if (Objects.equals(runId, value)) {
+            return;
+        }
+        runId = value;
+        fireStateChanged();
     }
 
     public synchronized String source() {
@@ -45,8 +68,13 @@ public final class WorkingSet {
     }
 
     public synchronized void setSource(String value) {
-        this.source = value == null || value.trim().isEmpty()
+        String normalized = value == null || value.trim().isEmpty()
                 ? null : value.trim();
+        if (Objects.equals(source, normalized)) {
+            return;
+        }
+        source = normalized;
+        fireStateChanged();
     }
 
     public synchronized Path simulatedTiff() {
@@ -54,7 +82,11 @@ public final class WorkingSet {
     }
 
     public synchronized void setSimulatedTiff(Path value) {
-        this.simulatedTiff = value;
+        if (Objects.equals(simulatedTiff, value)) {
+            return;
+        }
+        simulatedTiff = value;
+        fireStateChanged();
     }
 
     public synchronized Path groundTruth() {
@@ -62,7 +94,11 @@ public final class WorkingSet {
     }
 
     public synchronized void setGroundTruth(Path value) {
-        this.groundTruth = value;
+        if (Objects.equals(groundTruth, value)) {
+            return;
+        }
+        groundTruth = value;
+        fireStateChanged();
     }
 
     public synchronized Path denoisedTiff() {
@@ -70,7 +106,11 @@ public final class WorkingSet {
     }
 
     public synchronized void setDenoisedTiff(Path value) {
-        this.denoisedTiff = value;
+        if (Objects.equals(denoisedTiff, value)) {
+            return;
+        }
+        denoisedTiff = value;
+        fireStateChanged();
     }
 
     public synchronized Path detectedSpots() {
@@ -78,7 +118,11 @@ public final class WorkingSet {
     }
 
     public synchronized void setDetectedSpots(Path value) {
-        this.detectedSpots = value;
+        if (Objects.equals(detectedSpots, value)) {
+            return;
+        }
+        detectedSpots = value;
+        fireStateChanged();
     }
 
     public synchronized Path tracksCsv() {
@@ -86,7 +130,17 @@ public final class WorkingSet {
     }
 
     public synchronized void setTracksCsv(Path value) {
-        this.tracksCsv = value;
+        if (Objects.equals(tracksCsv, value)) {
+            return;
+        }
+        tracksCsv = value;
+        fireStateChanged();
+    }
+
+    private void fireStateChanged() {
+        for (Runnable listener : changeListeners) {
+            listener.run();
+        }
     }
 
     public synchronized String describe() {

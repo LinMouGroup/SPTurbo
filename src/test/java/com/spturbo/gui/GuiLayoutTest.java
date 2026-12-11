@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -16,13 +17,18 @@ import java.util.Set;
 
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 import javax.swing.border.TitledBorder;
 
+import org.junit.Assume;
 import org.junit.Test;
+
+import com.spturbo.api.WorkingSet;
 
 /**
  * GUI 结构自检：确保主要操作按钮位于可滚动区域或固定底栏，
@@ -119,6 +125,81 @@ public class GuiLayoutTest {
     }
 
     @Test
+    public void sourceButtonsSitBelowPath() {
+        SourcePanel source = new SourcePanel("Input CSV", "No file selected",
+                new JButton("Select CSV..."),
+                new JButton("Use Detection Output"));
+        source.setSize(600, 120);
+        source.doLayout();
+        assertEquals("Expected path row and button row", 2,
+                source.getComponentCount());
+        Component path = source.getComponent(0);
+        Component buttonRow = source.getComponent(1);
+
+        assertTrue("Path should sit above source buttons", path instanceof JLabel);
+        assertTrue("Buttons should use a panel row", buttonRow instanceof JPanel);
+        assertEquals(Arrays.asList("Select CSV...", "Use Detection Output"),
+                buttonTexts((JPanel) buttonRow));
+        assertTrue("Buttons should sit immediately below the path",
+                buttonRow.getY() >= path.getY() + path.getHeight());
+    }
+
+    @Test
+    public void workingSetPanelHasNoManualRefreshButton() {
+        Assume.assumeFalse("SPTFrame requires a display",
+                GraphicsEnvironment.isHeadless());
+        SPTFrame frame = new SPTFrame();
+        try {
+            Set<String> buttons = new HashSet<String>();
+            collectButtons(frame, buttons);
+            assertFalse("Working Set should refresh from change events",
+                    buttons.contains("Refresh"));
+        } finally {
+            frame.dispose();
+        }
+    }
+
+    @Test
+    public void workbenchStartupLogIsPresent() {
+        Assume.assumeFalse("SPTFrame requires a display",
+                GraphicsEnvironment.isHeadless());
+        SPTFrame frame = new SPTFrame();
+        try {
+            JPanel logPanel = findPanelWithTitle(frame, "Log");
+            assertNotNull("Expected Log panel", logPanel);
+            JTextArea logText = findTextArea(logPanel);
+            assertNotNull("Expected Log text area", logText);
+            assertTrue("Workbench startup log should be kept",
+                    logText.getText().contains("SPTurbo workbench ready."));
+        } finally {
+            frame.dispose();
+        }
+    }
+
+    @Test
+    public void workingSetChangesRefreshFrameImmediately() throws Exception {
+        Assume.assumeFalse("SPTFrame requires a display",
+                GraphicsEnvironment.isHeadless());
+        WorkingSet workingSet = new WorkingSet();
+        SPTFrame frame = new SPTFrame(workingSet);
+        try {
+            JPanel panel = findPanelWithTitle(frame, "Working Set");
+            assertNotNull("Expected Working Set panel", panel);
+            JTextArea text = findTextArea(panel);
+            assertNotNull("Expected Working Set text area", text);
+            assertFalse(text.getText().contains("cell_stack"));
+
+            workingSet.setSource("cell_stack");
+            SwingUtilities.invokeAndWait(() -> { });
+
+            assertTrue("Working Set should refresh from state change event",
+                    text.getText().contains("cell_stack"));
+        } finally {
+            frame.dispose();
+        }
+    }
+
+    @Test
     public void trackingButtonsAreInScrollableContent() {
         JPanel panel = new TrackingPanel();
         assertScrollableButtons(panel, "Auto Estimate", "TRACK",
@@ -206,6 +287,21 @@ public class GuiLayoutTest {
             }
         }
         return texts;
+    }
+
+    private static JTextArea findTextArea(Component component) {
+        if (component instanceof JTextArea) {
+            return (JTextArea) component;
+        }
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                JTextArea found = findTextArea(child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static JPanel findPanelWithTitle(Component component, String title) {

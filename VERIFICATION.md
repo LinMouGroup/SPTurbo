@@ -79,14 +79,16 @@
   - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`；
   - GUI 启动时不自动读取活动图像；`WorkingSet` 中的上一步结果必须由用户点击 `Use ... Output` 显式选用；
   - Working Set 状态必须逐行显示，每个字段一行；长文件名必须自动换行，不得用单行分隔符拼接导致溢出；
-  - Detection / Denoise / Tracking 的输入区必须使用单行 `SourcePanel`；文件名过长时允许截断，但完整路径必须通过 tooltip 可查，不得用多行 `JTextArea` 抬高输入区；
+  - Working Set 状态变化必须由 `WorkingSet` 事件立即触发 GUI 刷新；2 秒定时器仅作兜底，不再提供 `Refresh` 手动按钮；事件刷新与定时刷新都只更新显示，不得自动从磁盘或活动图像推断结果替代显式选择；
+  - Detection / Denoise / Tracking 的输入区必须使用单行 `SourcePanel`；文件名过长时允许截断，但完整路径必须通过 tooltip 可查，不得用多行 `JTextArea` 抬高输入区；`Select File...` / `Select CSV...` 与 `Use ... Output` 必须放在路径显示正下方紧邻、左对齐，不得移到整个面板底部或与路径框分居两侧。选择按钮属于输入动作而不是输出动作，必须贴近所操作的路径框，以减少视线和鼠标移动；执行/导出按钮仍留在右侧或右下操作区；
   - Input 区与固定参数区必须使用 `FixedHeightPanel` 限制最大高度，多余垂直空间由主面板底部 `Box.createVerticalGlue()` 吸收；`Radius` / `sigma` 输入框和 `Linker` 下拉框必须保持单倍行高；
   - 任何 GUI 改动后，主要操作按钮必须在默认窗口尺寸下可达，不得要求用户先手动拉伸窗口；主内容区必须使用 `JScrollPane` 或固定底栏保证按钮不遮挡，并由 `GuiLayoutTest` 做结构自检；
   - GUI 所有用户可见文本（标签、按钮、菜单、Tab、提示、日志、对话框标题与错误信息）必须使用英文；中文只允许出现在源码注释和项目文档中，不得出现在运行时界面；
   - 所有长任务必须通过 `TaskRunner`（SwingWorker）在后台执行，不得阻塞 EDT；可耗时超过数秒的任务必须通过 `ProgressSink` 发布分阶段进度，并在 `LogPanel` 以滚动文字显示；图像栈处理阶段必须**每帧**输出进度；
   - 进度文本统一采用 `<动作>: frame N of M`（帧号 / 总帧数），**不得使用百分比数字**；Simulated Data、Denoise、Detection 以及后续新增的任何 tab / 长任务都必须遵从同一格式；
   - `TaskRunner` 不得输出 `Task started.` / `Task finished.` 等通用起止日志；每个任务必须由 service / panel 输出带模块名与结果的具体起止信息，避免同一事件重复记录；
-  - 所有错误日志必须带模块名，格式为 `ERROR: <模块名>: <原因>`；`TaskRunner` 的异常路径与各面板的校验失败日志都必须遵守，确保共享 `LogPanel` 中能定位来源；
+  - 所有错误日志必须带模块名，格式为 `ERROR: <模块名>: <原因>`；`TaskRunner` 的异常路径与各面板的校验失败日志都必须遵守，确保共享 `LogPanel` 中能定位来源；同一错误只能输出一条日志，禁止重复 `ERROR:` 前缀；
+  - GUI 日志只记录用户关心的事件：用户操作确认、任务开始与结果、错误/警告、长任务逐帧进度；除固定启动日志 `SPTurbo workbench ready.` 外，Working Set 内部状态、CSV/metadata 写入说明、其他插件启动说明、preset 选择、中间产物与重复摘要都属于噪音，不得输出。逐帧进度 `frame N of M` 是长任务用户反馈的例外，必须保留；GT CSV 作为 perfect-detection 输入的消融警告也是领域安全提示，必须保留。日志降噪的目的是让用户只看到“发生了什么、结果是什么、哪里出错”，避免实现细节被误读为用户事件；
   - GUI 只做参数收集与结果展示；算法调度、CSV 写出与日志必须由 `service` 层完成。
   - Detection 的 `Auto Estimate` 只根据当前显式选择的输入图像给出 5 个数值参数的推荐值；必须采用高置信候选 + 高斯拟合质量筛选 + 背景响应分布的两层策略，`SNR Threshold` 不得低于 `5.0`；可信亮点不足或背景无法分离时必须保留原参数并写日志；不得自动启动 Detection、不得修改 `Method`。
   - Tracking 的 `Auto Estimate` 根据当前显式选择的 detection CSV，或按上一条规则解释后的 GT CSV（perfect detection）输出诊断与保守起始值：先记录相邻帧近邻位移分位数、点间距和缺帧重现阶段；样本不足或位移与点间距重叠时只写诊断、不填字段。建议值只能作为 `maxDisplacement`（可选弱提示 `maxGap`）的起始值，不得修改 linker / `minTrackLength`、不得自动启动 Tracking，必须由用户结合真实运动速度确认；GT CSV 得到的建议只反映理想检测上限，不得直接当作真实检测下的参数。
@@ -190,6 +192,14 @@
 
 ## 8. 约束力与跨会话生效（重要：文件不会自己被读）
 
+### 8.1 AI 协作协议（最高优先级）
+
+- 用户提出问题时，AI **先回答问题或给出专业判断**，不得借机直接改代码、文档或配置。
+- 涉及任何改动时，必须先讨论清楚目标、方案、影响与风险；**动手前必须得到用户明确确认**。
+- 用户说“确认”“动手吧”“按方案做”或等价表达才视为确认；只提出需求但尚未确认方案时，AI 只能给出分析与建议。
+- 改动完成后按项目流程验证；SPTurbo 代码改动还必须打包并部署到 ImageJ `plugins` 目录。
+- 理由：先回答能保证 AI 理解意图，先讨论能暴露设计分歧，先确认能避免 AI 把未确认的解释当成用户指令；这比事后回滚更可靠。
+
 > **仅把约定写进本文件，新开的 AI 对话并不会自动看见并遵守。** 要让约定跨会话生效，必须借助“自动加载”机制：
 
 1. **README 强制链式指针（低摩擦、推荐）**：`README.md` 顶部已写明“读完 README 后必须立即继续读 `VERIFICATION.md`，不得仅凭 README 开工”。
@@ -199,7 +209,7 @@
 
 **标准开场白（未配置 workspace rule 时，每次新对话照抄）**：
 
-> 读 README.md 和 VERIFICATION.md，今后改动 com.spturbo.* 必须遵守里面的验证约定（模型 / IO 核心须有合成数据单测、领域规则不可违背、改完 mvn test 必须过）。
+> 读 README.md 和 VERIFICATION.md；先回答问题、讨论清楚后再动手，任何改动前必须得到我的明确确认。今后改动 com.spturbo.* 必须遵守里面的验证约定（模型 / IO 核心须有合成数据单测、领域规则不可违背、改完 mvn test 必须过）。
 
 **生效检查**：新会话启动后，若对方未主动提及 `VERIFICATION.md` / 验证分层，或没先读本文就动手，应提醒其先读 README 与本文，再开工。
 

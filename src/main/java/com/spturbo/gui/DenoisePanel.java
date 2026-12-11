@@ -222,8 +222,6 @@ public class DenoisePanel extends JPanel {
         workingSet.setDenoisedTiff(result.outputPath);
         exportXlsxButton.setEnabled(true);
         result.image.show();
-        logger.log("Denoise output registered in Working Set: "
-                + result.outputPath);
     }
 
     private void exportXlsx() {

@@ -115,12 +115,10 @@ public final class DenoiseService {
                 : SimulationOutputPaths.sourceBaseForDenoise(sourceBase);
         Path tiffPath = outputDir.resolve(
                 SimulationOutputPaths.denoisedTiffName(base));
-        out.publish(0, "Saving denoised TIFF: " + tiffPath);
         if (!new FileSaver(output).saveAsTiff(tiffPath.toString())) {
             throw new IllegalStateException(
                     "Failed to save denoised TIFF: " + tiffPath);
         }
-        out.publish(0, "Evaluation embedded in denoised TIFF metadata.");
 
         String summary = "Denoise finished: " + output.getStack().getSize()
                 + " frame(s) → " + tiffPath;

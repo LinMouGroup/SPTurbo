@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Test;
 
@@ -60,6 +61,27 @@ public class ConfigTest {
         assertEquals("sim_20261203_142017_data", ws.source());
         assertTrue(ws.describe().contains("Source: sim_20261203_142017_data"));
         assertFalse(ws.describe().contains("Run:"));
+    }
+
+    @Test
+    public void workingSetNotifiesListenersOnlyWhenStateChanges() {
+        WorkingSet ws = new WorkingSet();
+        AtomicInteger notifications = new AtomicInteger();
+        Runnable listener = () -> notifications.incrementAndGet();
+        ws.addChangeListener(listener);
+
+        ws.setRunId("20261203_142017");
+        ws.setRunId("20261203_142017");
+        ws.setSource(" cell_stack ");
+        ws.setSource("cell_stack");
+        ws.setSimulatedTiff(Paths.get("cell_stack.tif"));
+
+        assertEquals(3, notifications.get());
+
+        ws.removeChangeListener(listener);
+        ws.setTracksCsv(Paths.get("cell_stack-tracks.csv"));
+
+        assertEquals(3, notifications.get());
     }
 
     @Test

@@ -181,7 +181,7 @@ public class ServiceCsvTest {
                     "Tracking evaluation:"));
             assertTrue(logs.toString(), containsLineStarting(logs,
                     "Error attribution:"));
-            assertTrue(logs.toString(), containsLineStarting(logs,
+            assertFalse(logs.toString(), containsLineStarting(logs,
                     "Metrics and evaluation embedded"));
             assertFalse(Files.exists(dir.resolve("L0_ideal-metrics.csv")));
             assertFalse(Files.exists(dir.resolve("L0_ideal-evaluation.csv")));

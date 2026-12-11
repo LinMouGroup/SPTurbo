@@ -108,9 +108,11 @@ public final class TaskRunner {
                                     ProgressHandle progress, String module,
                                     Throwable error) {
         String message = formatError(module, error);
-        logger.log("ERROR: " + message);
+        String logMessage = "ERROR: " + message;
         if (progress != null) {
-            progress.fail(message);
+            progress.fail(logMessage);
+        } else {
+            logger.log(logMessage);
         }
         JOptionPane.showMessageDialog(parent, message, module + " Error",
                 JOptionPane.ERROR_MESSAGE);

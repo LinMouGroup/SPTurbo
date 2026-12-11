@@ -123,9 +123,7 @@ public final class DetectionService {
                 "snr_threshold=" + config.snrThreshold,
                 "nms_radius_px=" + config.nmsRadius));
         comments.addAll(EvaluationHeaderSupport.comments(evaluation));
-        out.publish(0, "Writing detection CSV: " + csvPath);
         TrackingCsv.writeSpots(csvPath, spots, comments);
-        out.publish(0, "Evaluation embedded in detection CSV header.");
 
         String summary = "Detection finished: " + spots.size()
                 + " spot(s) → " + csvPath;

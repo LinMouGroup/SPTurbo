@@ -4,16 +4,15 @@ import com.spturbo.api.WorkingSet;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Font;
 
 import javax.swing.BorderFactory;
-import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
@@ -27,12 +26,22 @@ public class SPTFrame extends JFrame {
 
     private static final int WORKING_SET_REFRESH_MS = 2000;
 
-    private final WorkingSet workingSet = new WorkingSet();
+    private final WorkingSet workingSet;
     private final LogPanel logPanel = new LogPanel();
     private final JTextArea workingSetText = new JTextArea();
     private final Timer workingSetRefreshTimer;
+    private final Runnable workingSetListener = this::refreshWorkingSetOnEdt;
 
     public SPTFrame() {
+        this(new WorkingSet());
+    }
+
+    SPTFrame(WorkingSet workingSet) {
+        if (workingSet == null) {
+            throw new IllegalArgumentException("workingSet must not be null");
+        }
+        this.workingSet = workingSet;
+
         setLayout(new BorderLayout(6, 6));
         ((JPanel) getContentPane()).setBorder(new EmptyBorder(6, 6, 6, 6));
 
@@ -56,16 +65,17 @@ public class SPTFrame extends JFrame {
         logPanel.logger().log("SPTurbo workbench ready.");
         add(logPanel, BorderLayout.SOUTH);
 
+        workingSet.addChangeListener(workingSetListener);
         refreshWorkingSet();
         workingSetRefreshTimer = new Timer(WORKING_SET_REFRESH_MS,
                 e -> refreshWorkingSet());
         workingSetRefreshTimer.start();
-        logPanel.logger().log("Working Set auto-refresh enabled (every 2 s).");
     }
 
     @Override
     public void dispose() {
         workingSetRefreshTimer.stop();
+        workingSet.removeChangeListener(workingSetListener);
         super.dispose();
     }
 
@@ -83,17 +93,7 @@ public class SPTFrame extends JFrame {
         workingSetText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         setWorkingSetText();
 
-        JButton refreshButton = new JButton("Refresh");
-        refreshButton.addActionListener(e -> {
-            refreshWorkingSet();
-            logPanel.logger().log("Working Set refreshed.");
-        });
-
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        buttonPanel.add(refreshButton);
-
         panel.add(workingSetText, BorderLayout.CENTER);
-        panel.add(buttonPanel, BorderLayout.EAST);
         return panel;
     }
 
@@ -102,6 +102,14 @@ public class SPTFrame extends JFrame {
         panel.setBorder(BorderFactory.createTitledBorder(name));
         panel.add(new JLabel(note, JLabel.CENTER), BorderLayout.CENTER);
         return panel;
+    }
+
+    private void refreshWorkingSetOnEdt() {
+        if (SwingUtilities.isEventDispatchThread()) {
+            refreshWorkingSet();
+        } else {
+            SwingUtilities.invokeLater(this::refreshWorkingSet);
+        }
     }
 
     private void refreshWorkingSet() {

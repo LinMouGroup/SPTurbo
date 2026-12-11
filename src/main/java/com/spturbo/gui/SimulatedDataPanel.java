@@ -665,26 +665,22 @@ public class SimulatedDataPanel extends JPanel {
         Path baseDir = outputDirectory();
         String runId = SimulationOutputPaths.uniqueRunId(
                 baseDir, LocalDateTime.now());
-        out.publish(96, "Run ID: " + runId);
 
         Path tiffPath = baseDir.resolve(
                 SimulationOutputPaths.simulationTiffName(runId));
         if (!new FileSaver(result.image).saveAsTiff(tiffPath.toString())) {
             throw new IOException("Failed to save TIFF: " + tiffPath);
         }
-        out.publish(98, "TIFF saved.");
 
         Path csvPath = baseDir.resolve(
                 SimulationOutputPaths.simulationCsvName(runId));
         TrajectoryExporter.saveCsv(result.groundTruth, csvPath);
-        out.publish(99, "Ground truth CSV saved.");
 
         saveOutputPreference(baseDir);
         workingSet.setRunId(runId);
         workingSet.setSource(SimulationOutputPaths.simulationSourceBase(runId));
         workingSet.setSimulatedTiff(tiffPath);
         workingSet.setGroundTruth(csvPath);
-        out.publish(100, "Simulation output registered in Working Set.");
 
         return "Simulated data saved:\n"
                 + "  Run ID → " + runId + "\n"

@@ -72,6 +72,6 @@ public final class LogPanel extends JPanel implements ProgressHandle {
 
     @Override
     public void fail(String message) {
-        log("ERROR: " + message);
+        log(message);
     }
 }

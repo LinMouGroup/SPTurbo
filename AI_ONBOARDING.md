@@ -16,6 +16,12 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 
 ## 2. 新 AI 对话的阅读顺序
 
+### 2.0 AI 协作协议（最高优先级）
+
+- 用户提问时，AI 先回答问题或给出专业判断，不得借机直接改代码、文档或配置。
+- 涉及改动时，先讨论清楚目标、方案、影响与风险；动手前必须得到用户明确确认。用户说“确认”“动手吧”“按方案做”或等价表达才视为确认；只提出需求但尚未确认方案时，只能给分析与建议。
+- 理由：先回答能保证 AI 理解意图，先讨论能暴露设计分歧，先确认能避免 AI 把未确认的解释当成用户指令。该协议与 `VERIFICATION.md` §8.1 同步生效。
+
 1. `README.md`：目录结构、命名/单位约定、架构、部署流程。**它的第一行强制链式指向 `VERIFICATION.md`**。
 2. `VERIFICATION.md`：规则正文。重点关注 §3 固化领域规则、§4 人工验收、§8 自动加载、§10 Kalman/HMM 边界。
 3. 本文：意图、历史、缺口、待你确认项，以及 §9 的 Phase 0–4 原始问答与实施计划。
@@ -31,7 +37,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 - **Detection**：显式选输入图像，输出 `<base>-detection.csv`，评估写入 CSV `#` 注释头，并在图像副本上叠加黄色圆圈；XLSX 报告为 `<base>-detection-report.xlsx`。
 - **Tracking**：显式选 detection CSV，只输出 `<base>-tracks.csv`；metrics / evaluation / ablation 作为 `#` 注释头嵌入，`Export XLSX Report` 按需生成 `<base>-tracking-report.xlsx`；
   `Show Tracks` 从该 CSV 推导轨迹，在 TIFF 副本上叠加彩色尾迹。
-- **Working Set** 只显示主结果状态，不再显示 `Evaluation` 行；`Use ... Output` 必须由用户显式点击，插件启动时不读取活动图像。
+- **Working Set** 只显示主结果状态，不再显示 `Evaluation` 行；`Use ... Output` 必须由用户显式点击，插件启动时不读取活动图像；状态变化由事件立即刷新，2 秒定时器仅兜底，无手动 `Refresh` 按钮。
 - 所有长任务走 `TaskRunner`（`SwingWorker`），日志进底部 `LogPanel`；逐帧进度格式固定为 `frame N of M`。
 
 下游文件名以输入 base 为基准加后缀，不层层累积。GUI 细节不在本文重复，见 `README.md` 与 `VERIFICATION.md`。
@@ -44,6 +50,9 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 | 单位 | GUI 用 µm，配置边界乘 1000 转内部 nm；CSV 保留 `*_nm` 且同时记录 µm 注释用 ASCII `um` | 历史兼容 + 非 UTF-8 环境乱码 |
 | GUI 文本 | 所有用户可见文本必须英文；中文只允许在注释和文档 | 固化规则 |
 | GUI 布局 | 主窗口默认 1100×800，主要按钮必须免拉伸可达；`GuiLayoutTest` 做结构自检 | 固化规则 |
+| 输入按钮布局 | `Select File...` / `Select CSV...` 与 `Use ... Output` 放在路径显示正下方紧邻、左对齐；执行/导出按钮仍在右侧或右下 | 选择按钮属于输入动作，应贴近被操作的路径框；保持“输入在左、执行/输出在右”的总体分区，同时减少视线和鼠标移动 |
+| Working Set 刷新 | 状态变化由 `WorkingSet` 事件立即触发 GUI 刷新；2 秒定时器只作兜底；无手动 `Refresh` 按钮 | 手动按钮与定时器执行同一刷新函数，且不扫描磁盘，功能重复、价值低；事件驱动更直接 |
+| 日志降噪 | 只记录用户事件；保留固定启动日志、逐帧进度、GT perfect-detection 警告；同一错误一条日志、一个 `ERROR:` 前缀 | 实现细节、内部状态、重复摘要和 preset 选择会淹没用户真正关心的结果与错误；保留项都是用户反馈或领域安全提示 |
 | 进度/日志 | 禁止百分比；`TaskRunner` 不打通用起止日志；错误格式 `ERROR: <模块>: <原因>` | 固化规则 |
 | Tracking V1 | 只允许 NN / Hungarian(LAP) + max displacement + gap closing + min track length | `VERIFICATION.md` §10；Kalman / HMM 明确不属于 V1 |
 | GT CSV 作为 Tracking 输入 | 显式选择的 GT CSV 映射 `obs_x_px/obs_y_px` 为完美检测，只保留 `visible=1`，仅用于消融/诊断；输出按原始数据源 base 命名，Show Tracks 与自动真值查找都使用该 base | 2026-12-10 用户确认，已写入 `VERIFICATION.md` §3 |

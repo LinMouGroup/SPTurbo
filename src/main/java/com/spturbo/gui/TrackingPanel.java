@@ -193,7 +193,6 @@ public class TrackingPanel extends JPanel {
             maxGapField.setText("3");
             minTrackLengthField.setText("3");
         }
-        logger.log("Tracking preset: " + preset);
     }
 
     private void autoEstimate(JButton button) {
@@ -295,7 +294,6 @@ public class TrackingPanel extends JPanel {
     private void onFinished(TrackingResult result) {
         workingSet.setTracksCsv(result.tracksPath);
         exportXlsxButton.setEnabled(true);
-        logger.log(result.summary);
     }
 
     private void showTracks(JButton button) {

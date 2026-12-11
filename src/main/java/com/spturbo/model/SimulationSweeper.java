@@ -106,7 +106,6 @@ public final class SimulationSweeper {
         }
         base.validate();
         Files.createDirectories(baseDir);
-        ProgressSink out = progress == null ? (p, m) -> { } : progress;
 
         List<SweepEntry> entries = new ArrayList<SweepEntry>();
         for (int i = 0; i < steps; i++) {
@@ -132,8 +131,6 @@ public final class SimulationSweeper {
 
             entries.add(new SweepEntry(i, value, config.seed.longValue(),
                     runId, tiffPath, csvPath));
-            out.publish((int) (100.0 * (i + 1) / steps),
-                    "Sweep " + (i + 1) + " of " + steps + " done.");
         }
 
         Path manifestPath = baseDir.resolve("sweep_manifest_"
