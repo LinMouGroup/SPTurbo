@@ -12,16 +12,19 @@ import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.List;
 import java.util.Locale;
 
 import javax.swing.JDialog;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 
-/** Modal dashboard that turns report metrics into a scannable chart view. */
+/** Modeless dashboard that turns report metrics into a scannable chart view. */
 public final class ReportChartsDialog extends JDialog {
+
+    private static ReportChartsDialog activeDialog;
 
     private static final Color GOOD = new Color(46, 139, 87);
     private static final Color WARN = new Color(218, 165, 32);
@@ -37,19 +40,31 @@ public final class ReportChartsDialog extends JDialog {
     private static final Font VALUE = new Font(Font.SANS_SERIF, Font.BOLD, 22);
     private static final Font SMALL = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
 
-    private ReportChartsDialog(Frame owner, ReportChartData data) {
-        super(owner, data.module + " Report Charts", true);
+    private ReportChartsDialog(Component parent, ReportChartData data) {
+        super((Frame) null, data.module + " Report Charts", false);
         Dashboard dashboard = new Dashboard(data);
         setContentPane(new JScrollPane(dashboard));
         getContentPane().setBackground(Color.WHITE);
         setSize(1040, 760);
-        setLocationRelativeTo(owner);
+        setLocationRelativeTo(parent);
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
     }
 
     public static void show(Component parent, ReportChartData data) {
-        Frame frame = JOptionPane.getFrameForComponent(parent);
-        ReportChartsDialog dialog = new ReportChartsDialog(frame, data);
+        if (activeDialog != null) {
+            activeDialog.dispose();
+            activeDialog = null;
+        }
+        ReportChartsDialog dialog = new ReportChartsDialog(parent, data);
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                if (activeDialog == dialog) {
+                    activeDialog = null;
+                }
+            }
+        });
+        activeDialog = dialog;
         dialog.setVisible(true);
     }
 
