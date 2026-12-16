@@ -26,7 +26,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 
 1. `README.md`：目录结构、命名/单位约定、架构、部署流程。**它的第一行强制链式指向 `VERIFICATION.md`**。
 2. `VERIFICATION.md`：规则正文。重点关注 §3 固化领域规则、§4 人工验收、§8 自动加载、§10 Kalman/HMM 边界。
-3. 本文：意图、历史、缺口、待你确认项，以及 §9 的 Phase 0–4 原始问答与实施计划。
+3. 本文：意图、历史、缺口、待你确认项、§4.1 的 2026-12-16 Report Charts 改造交接，以及 §9 的 Phase 0–4 原始问答与实施计划。
 4. 按改动范围读测试：`src/test/java/com/spturbo/{model,api,service,evaluation,benchmark,gui}/`。
    测试是“规则被写成断言”的地方，比实现代码更能说明哪些行为是故意的。
 5. 最后才读具体实现。不要反过来：先读实现容易把现状误认成设计。
@@ -70,6 +70,23 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 | 门槛 | `BenchmarkThresholds` 的 L0–L3 是工程回归基线，不是物理真相 | PSF/SNR/密度/运动速度必须由人确认 |
 | 真实校准 | `RealDataCalibrator` 只有 API，**没有 GUI 入口，也不会自动落盘**；结果只是模拟器参数起点 | Phase 4 实现范围 |
 | seed 可复现 | `SimulationConfig.seed` → `SimulationEngine` 单一 `Random` → 同 seed 的 GT CSV 逐字节一致 | 所有量化对比的地基 |
+| Report Charts 可视化 | Tracking 轨迹总览固定三栏（长度 / D / α）共用同一路径；蓝=受限/低 α、白=布朗、红=定向/高 α；不可靠短轨迹灰显；gap link 黄色虚线；step 直方图叠加 maxDisplacement 红虚线；另有 activity、direction rose、GT 误差事件图，共 10 图 | 2026-12-16 用户逐项确认；目的是人工快速查验，颜色仅作筛查提示而非物理真相 |
+
+### 4.1 2026-12-16 Report Charts 改造交接
+
+背景：用户要让人能快速人工查验 Tracking 结果，原 7 图不足以暴露关联错误与运动异常，本轮扩到 10 图，并把非平凡计算抽成可测纯函数。代码已提交 `bee06fd`（`feat: 增强 Trajectory overview 的可视化与人工查验能力`）并推送 `origin/main`。
+
+决策与原因：
+
+- **三栏轨迹总览**：轨迹长度 / 扩散系数 D / 异常指数 α 共用同一 XY 路径，只换着色语义。D 由 `MSD = 4·D·τ + c` 线性拟合，α 由 log-log 拟合；长度 < 8 判 D 不可靠、< 16 判 α 不可靠，灰显而非伪造数值。目的是把“轨迹看起来差不多”拆成可比较的扩散性指标。
+- **α diverging 色标**：蓝（confined / 低 α）→ 白（Brownian / 中性）→ 红（directed / 高 α）。用户明确要求用红色替代原先蓝白黄中的黄色，理由是高 α 端红色对比更好。亮背景 `#3182BD → #D9D9D9 → #D73027`，暗背景 `#56B4E9 → #FFFFFF → #FF5A5A`。颜色只是人工筛查提示，不是物理真相；浅灰表示拟合不可靠。
+- **gap link 黄色虚线**：从 `Track.Point.gapLink` 取段，叠加到三栏轨迹图上，提示跨缺失帧的推断连接，避免把推断段误读为观测段。
+- **maxDisplacement 阈值线**：从 tracks CSV 顶部 `#` 注释读 `max_displacement_px`，在 step-size 直方图绘红色虚线；读不到参数就不画，不伪造阈值。
+- **per-frame activity**：每帧活跃轨迹数，用于发现检测失败、drift、漂白或照明异常。
+- **step direction rose**：16 扇区 `atan2(dy, dx)` 极坐标直方图，用于发现方向各向异性或系统漂移。
+- **GT 误差事件空间图**：在报告层用 tracks CSV + 同目录 GT CSV + `maxDisplacement` 半径 + `FrameMatcher.particleTrackMap` 重建 SWITCH / FRAGMENTATION / UNMATCHED 三类事件。**故意不改 evaluator / CSV schema**，避免动评估链路与产物格式；无 GT 时显示 `no ground truth available`，不伪造事件。
+
+涉及文件：`ReportChartData.java`（拟合、`activeTracksPerFrame`、`stepDirections`、参数与事件读取）、`ReportChartsDialog.java`（三栏布局、色标、虚线叠加、两个新图）、`EvaluationHeaderSupport.readParameters(...)`、新增 `TrackingErrorEvents.java`。测试：`ReportChartDataTest`、`GuiLayoutTest`（α 色标两端断言）、新增 `TrackingErrorEventsTest`。
 
 ## 5. 当前已知缺口与待你确认
 
