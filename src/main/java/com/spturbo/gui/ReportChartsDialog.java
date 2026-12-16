@@ -22,8 +22,10 @@ import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.swing.JDialog;
 import javax.swing.JPanel;
@@ -57,6 +59,15 @@ public final class ReportChartsDialog extends JDialog {
     private static final Color[] LENGTH_COLORS_DARK_BG = {
             new Color(0xD55E00), new Color(0xF0E442),
             new Color(0xFFFFFF)
+    };
+    /** α 的对比色：受限(蓝) → 布朗(灰/白) → 定向(红)。 */
+    private static final Color[] ALPHA_COLORS_BRIGHT_BG = {
+            new Color(0x3182BD), new Color(0xD9D9D9),
+            new Color(0xD73027)
+    };
+    private static final Color[] ALPHA_COLORS_DARK_BG = {
+            new Color(0x56B4E9), new Color(0xFFFFFF),
+            new Color(0xFF5A5A)
     };
 
     private ReportChartsDialog(Component parent, ReportChartData data) {
@@ -104,7 +115,7 @@ public final class ReportChartsDialog extends JDialog {
             }
             int height = 176 + primaryHeight;
             if (!data.tracks.isEmpty()) {
-                height += 20 + 16 + 250 + 22 + 130 + 8;
+                height += 20 + 16 + 250 + 22 + 130 + 12 + 200 + 12 + 130 + 8;
             }
             if (!data.supporting.isEmpty()) {
                 height += 34 + data.supporting.size() * 36;
@@ -206,7 +217,8 @@ public final class ReportChartsDialog extends JDialog {
             y += 20;
             g.setColor(UNAVAILABLE);
             g.setFont(SMALL);
-            g.drawString("Track paths in XY; colour = track length (frames)",
+            g.drawString("Track paths in XY, coloured by length / D / α "
+                    + "(grey = too short to fit)",
                     28, y);
             y += 16;
 
@@ -218,16 +230,12 @@ public final class ReportChartsDialog extends JDialog {
             int maxLen = 0;
             int minFrame = Integer.MAX_VALUE;
             int maxFrame = 0;
-            Track longestTrack = null;
             for (Track track : data.tracks) {
                 if (track == null || track.points().isEmpty()) {
                     continue;
                 }
                 minLen = Math.min(minLen, track.size());
                 maxLen = Math.max(maxLen, track.size());
-                if (longestTrack == null || track.size() > longestTrack.size()) {
-                    longestTrack = track;
-                }
                 for (Track.Point point : track.points()) {
                     minX = Math.min(minX, point.spot.x);
                     maxX = Math.max(maxX, point.spot.x);
@@ -247,10 +255,6 @@ public final class ReportChartsDialog extends JDialog {
                 minFrame = 0;
                 maxFrame = 1;
             }
-            int plotX = 28;
-            int plotY = y;
-            int plotW = 660;
-            int plotH = 250;
             double originX = minX;
             double originY = minY;
             double worldW = Math.max(1.0, maxX - minX);
@@ -268,9 +272,86 @@ public final class ReportChartsDialog extends JDialog {
                     background = null;
                 }
             }
-            double scale = Math.min((plotW - 8) / worldW,
+
+            Map<Integer, ReportChartData.DiffusionFit> fits =
+                    new HashMap<Integer, ReportChartData.DiffusionFit>();
+            double minLogD = Double.POSITIVE_INFINITY;
+            double maxLogD = Double.NEGATIVE_INFINITY;
+            for (Track track : data.tracks) {
+                if (track == null || track.points().size() < 2) {
+                    continue;
+                }
+                ReportChartData.DiffusionFit fit =
+                        ReportChartData.fitDiffusion(track);
+                if (fit != null) {
+                    fits.put(Integer.valueOf(track.id()), fit);
+                    if (fit.dReliable && fit.d > 0.0) {
+                        double logD = Math.log(fit.d);
+                        minLogD = Math.min(minLogD, logD);
+                        maxLogD = Math.max(maxLogD, logD);
+                    }
+                }
+            }
+            if (!Double.isFinite(minLogD)) {
+                minLogD = 0.0;
+                maxLogD = 1.0;
+            }
+
+            int panelGap = 12;
+            int panelW = (1000 - 56 - 2 * panelGap) / 3;
+            int panelH = 232;
+            int panelY = y + 18;
+            drawTrajPanel(g, 28, panelY, panelW, panelH, 0,
+                    originX, originY, worldW, worldH, background,
+                    minLen, maxLen, minLogD, maxLogD, fits, "Length (frames)");
+            drawTrajPanel(g, 28 + panelW + panelGap, panelY, panelW, panelH, 1,
+                    originX, originY, worldW, worldH, background,
+                    minLen, maxLen, minLogD, maxLogD, fits, "D (px²/frame, log)");
+            drawTrajPanel(g, 28 + 2 * (panelW + panelGap), panelY,
+                    panelW, panelH, 2,
+                    originX, originY, worldW, worldH, background,
+                    minLen, maxLen, minLogD, maxLogD, fits, "α (motion type)");
+
+            int miniY = panelY + panelH + 22;
+            int miniGap = 12;
+            int miniW = (1000 - 56 - 3 * miniGap) / 4;
+            int miniH = 130;
+            drawLengthHistogram(g, 28, miniY, miniW, miniH,
+                    minLen, maxLen);
+            drawTrackTimeline(g, 28 + miniW + miniGap, miniY, miniW, miniH,
+                    minLen, maxLen, minFrame, maxFrame);
+            drawStepSizeHistogram(g, 28 + 2 * (miniW + miniGap),
+                    miniY, miniW, miniH);
+            drawMsdChart(g, 28 + 3 * (miniW + miniGap),
+                    miniY, miniW, miniH, minLen, maxLen);
+            int errorY = miniY + miniH + 12;
+            drawErrorEventChart(g, 28, errorY, 1000 - 56, 200,
+                    originX, originY, worldW, worldH, background);
+            int bottomY = errorY + 200 + 12;
+            int halfW = (1000 - 56 - miniGap) / 2;
+            drawDirectionRose(g, 28, bottomY, halfW, 130);
+            drawActivityChart(g, 28 + halfW + miniGap, bottomY,
+                    halfW, 130, minFrame, maxFrame);
+            return bottomY + 130 + 8;
+        }
+
+        /** mode: 0=length, 1=diffusion D, 2=anomalous exponent α. */
+        private void drawTrajPanel(Graphics2D g, int plotX, int plotY,
+                                   int plotW, int plotH, int mode,
+                                   double originX, double originY,
+                                   double worldW, double worldH,
+                                   Image background,
+                                   int minLen, int maxLen,
+                                   double minLogD, double maxLogD,
+                                   Map<Integer, ReportChartData.DiffusionFit> fits,
+                                   String title) {
+            g.setColor(TEXT);
+            g.setFont(SUBSECTION);
+            g.drawString(title, plotX, plotY - 6);
+
+            double scale = Math.min((plotW - 125) / worldW,
                     (plotH - 8) / worldH);
-            double offsetX = plotX + 36;
+            double offsetX = plotX + 8;
             double offsetY = plotY + (plotH - worldH * scale) / 2.0;
             int drawX = (int) Math.round(offsetX);
             int drawY = (int) Math.round(offsetY);
@@ -284,18 +365,20 @@ public final class ReportChartsDialog extends JDialog {
 
             boolean darkBackground = data.trajectoryBackground != null
                     && data.trajectoryBackgroundLuminance < 0.4;
+            double lum = data.trajectoryBackgroundLuminance;
             List<Path2D> paths = new ArrayList<Path2D>();
             List<Color> colors = new ArrayList<Color>();
+            List<Path2D> gapSegments = new ArrayList<Path2D>();
             for (Track track : data.tracks) {
                 if (track == null || track.points().size() < 2) {
                     continue;
                 }
-                double t = (track.size() - minLen)
-                        / (double) Math.max(1, maxLen - minLen);
-                colors.add(lengthColor(
-                        t, data.trajectoryBackgroundLuminance));
+                colors.add(trackPanelColor(track, mode, minLen, maxLen,
+                        minLogD, maxLogD, fits, lum));
                 Path2D path = new Path2D.Double();
                 boolean first = true;
+                double prevX = 0.0;
+                double prevY = 0.0;
                 for (Track.Point point : track.points()) {
                     double px = offsetX + (point.spot.x - originX) * scale;
                     double py = offsetY + (point.spot.y - originY) * scale;
@@ -304,7 +387,15 @@ public final class ReportChartsDialog extends JDialog {
                         first = false;
                     } else {
                         path.lineTo(px, py);
+                        if (point.gapLink) {
+                            Path2D gap = new Path2D.Double();
+                            gap.moveTo(prevX, prevY);
+                            gap.lineTo(px, py);
+                            gapSegments.add(gap);
+                        }
                     }
+                    prevX = px;
+                    prevY = py;
                 }
                 paths.add(path);
             }
@@ -337,37 +428,221 @@ public final class ReportChartsDialog extends JDialog {
             } finally {
                 layer.dispose();
             }
+            if (!gapSegments.isEmpty()) {
+                Graphics2D gaps = (Graphics2D) g.create();
+                try {
+                    gaps.setColor(darkBackground
+                            ? new Color(0xFFD84A) : new Color(0xB88600));
+                    gaps.setStroke(new BasicStroke(1.8f,
+                            BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+                            1.0f, new float[]{4.0f, 3.0f}, 0.0f));
+                    for (Path2D gap : gapSegments) {
+                        gaps.draw(gap);
+                    }
+                } finally {
+                    gaps.dispose();
+                }
+            }
 
-            g.setColor(TEXT);
-            g.setFont(SMALL);
-            int barX = drawX + drawW + 26;
+            drawTrajColorBar(g, drawX + drawW + 10, drawY, drawH,
+                    mode, minLen, maxLen, minLogD, maxLogD, lum);
+        }
+
+        private Color trackPanelColor(Track track, int mode,
+                                      int minLen, int maxLen,
+                                      double minLogD, double maxLogD,
+                                      Map<Integer, ReportChartData.DiffusionFit> fits,
+                                      double lum) {
+            if (mode == 0) {
+                double t = (track.size() - minLen)
+                        / (double) Math.max(1, maxLen - minLen);
+                return lengthColor(t, lum);
+            }
+            ReportChartData.DiffusionFit fit = fits.get(Integer.valueOf(track.id()));
+            if (fit == null) {
+                return shortTrackColor(lum);
+            }
+            if (mode == 1) {
+                if (!fit.dReliable || !(fit.d > 0.0)) {
+                    return shortTrackColor(lum);
+                }
+                double t = (Math.log(fit.d) - minLogD)
+                        / Math.max(1e-9, maxLogD - minLogD);
+                return lengthColor(t, lum);
+            }
+            if (!fit.alphaReliable) {
+                return shortTrackColor(lum);
+            }
+            return divergingColor(fit.alpha / 2.0, lum);
+        }
+
+        private void drawTrajColorBar(Graphics2D g, int barX, int barY,
+                                      int barH, int mode,
+                                      int minLen, int maxLen,
+                                      double minLogD, double maxLogD,
+                                      double lum) {
             int barW = 18;
-            for (int i = 0; i < drawH; i++) {
-                g.setColor(lengthColor(
-                        1.0 - i / (double) Math.max(1, drawH - 1),
-                        data.trajectoryBackgroundLuminance));
-                g.fillRect(barX, drawY + i, barW, 1);
+            g.setFont(SMALL);
+            for (int i = 0; i < barH; i++) {
+                double t = 1.0 - i / (double) Math.max(1, barH - 1);
+                g.setColor(mode == 2 ? divergingColor(t, lum)
+                        : lengthColor(t, lum));
+                g.fillRect(barX, barY + i, barW, 1);
             }
             g.setColor(TEXT);
-            g.drawRect(barX, drawY, barW, drawH);
-            g.drawString(String.valueOf(maxLen), barX + barW + 4, drawY + 10);
-            g.drawString(String.valueOf(minLen),
-                    barX + barW + 4, drawY + drawH);
-            g.drawString("frames", barX, drawY + drawH + 14);
+            g.drawRect(barX, barY, barW, barH);
+            if (mode == 2) {
+                drawAlphaBarLabels(g, barX, barY, barH, barW);
+            } else {
+                String hi = mode == 0 ? String.valueOf(maxLen)
+                        : String.format(Locale.US, "%.2f",
+                                Double.valueOf(Math.exp(maxLogD)));
+                String lo = mode == 0 ? String.valueOf(minLen)
+                        : String.format(Locale.US, "%.2f",
+                                Double.valueOf(Math.exp(minLogD)));
+                g.drawString(hi, barX + barW + 3, barY + 10);
+                g.drawString(lo, barX + barW + 3, barY + barH);
+            }
+        }
 
-            int miniY = drawY + drawH + 22;
-            int miniGap = 12;
-            int miniW = (1000 - 56 - 3 * miniGap) / 4;
-            int miniH = 130;
-            drawLengthHistogram(g, 28, miniY, miniW, miniH,
-                    minLen, maxLen);
-            drawTrackTimeline(g, 28 + miniW + miniGap, miniY, miniW, miniH,
-                    minLen, maxLen, minFrame, maxFrame);
-            drawStepSizeHistogram(g, 28 + 2 * (miniW + miniGap),
-                    miniY, miniW, miniH);
-            drawTimePosition(g, 28 + 3 * (miniW + miniGap),
-                    miniY, miniW, miniH, minFrame, maxFrame, longestTrack);
-            return miniY + miniH + 8;
+        private void drawAlphaBarLabels(Graphics2D g, int barX, int barY,
+                                        int barH, int barW) {
+            String[] labels = {"2 directed", "1 brownian", "0 confined"};
+            int[] ys = {barY + 10, barY + barH / 2 + 4, barY + barH};
+            for (int i = 0; i < labels.length; i++) {
+                g.drawString(labels[i], barX + barW + 3, ys[i]);
+            }
+        }
+
+        /** 16 扇区极坐标柱状图：位移方向分布。 */
+        private void drawDirectionRose(Graphics2D g, int x, int y,
+                                       int w, int h) {
+            drawMiniFrame(g, x, y, w, h, "Step direction rose (0°=+X, CCW)");
+            double[] angles = ReportChartData.stepDirections(data.tracks);
+            int sectors = 16;
+            int[] counts = new int[sectors];
+            for (double angle : angles) {
+                int index = (int) Math.floor(
+                        ((angle + Math.PI) / (2.0 * Math.PI)) * sectors);
+                if (index < 0) {
+                    index = 0;
+                } else if (index >= sectors) {
+                    index = sectors - 1;
+                }
+                counts[index]++;
+            }
+            int maxCount = 1;
+            for (int count : counts) {
+                maxCount = Math.max(maxCount, count);
+            }
+            int cx = x + w / 2;
+            int cy = y + 26 + (h - 44) / 2;
+            int radius = Math.max(20, (h - 52) / 2);
+            g.setColor(miniPalette.border);
+            g.drawOval(cx - radius, cy - radius, 2 * radius, 2 * radius);
+            g.setFont(SMALL);
+            g.setColor(miniPalette.text);
+            g.drawString("0°", cx + radius - 14, cy + 12);
+            g.drawString("90°", cx - 8, cy - radius - 3);
+            g.setColor(darkPalette() ? new Color(0x56B4E9) : INFO);
+            for (int i = 0; i < sectors; i++) {
+                if (counts[i] == 0) {
+                    continue;
+                }
+                double mid = -Math.PI + (i + 0.5) * (2.0 * Math.PI / sectors);
+                int barH = (int) Math.round(radius * counts[i] / (double) maxCount);
+                int tipX = cx + (int) Math.round(Math.cos(mid) * barH);
+                int tipY = cy + (int) Math.round(Math.sin(mid) * barH);
+                g.drawLine(cx, cy, tipX, tipY);
+            }
+        }
+
+        private void drawErrorEventChart(Graphics2D g, int x, int y,
+                                         int w, int h,
+                                         double originX, double originY,
+                                         double worldW, double worldH,
+                                         Image background) {
+            String title = data.trackingEvents.isEmpty()
+                    ? "Error events (no ground truth / no events)"
+                    : "Error events (red × switch, orange □ fragment, grey ○ unmatched)";
+            drawMiniFrame(g, x, y, w, h, title);
+            int px = x + 8;
+            int py = y + 24;
+            int pw = w - 16;
+            int ph = h - 32;
+            g.setColor(miniPalette.plotBackground);
+            g.fillRect(px, py, pw, ph);
+            if (background != null) {
+                g.drawImage(background, px, py, pw, ph, null);
+            }
+            if (data.trackingEvents.isEmpty()) {
+                g.setColor(miniPalette.unavailable);
+                g.setFont(SMALL);
+                g.drawString("no ground truth available", px + 12, py + ph / 2);
+                return;
+            }
+            double scale = Math.min(pw / worldW, ph / worldH);
+            for (TrackingErrorEvents.Event event : data.trackingEvents) {
+                int ex = px + (int) Math.round(
+                        (event.x - originX) * scale);
+                int ey = py + (int) Math.round(
+                        (event.y - originY) * scale);
+                g.setColor(event.type == TrackingErrorEvents.Type.SWITCH
+                        ? new Color(0xD73027)
+                        : event.type == TrackingErrorEvents.Type.FRAGMENTATION
+                                ? new Color(0xE0820C) : new Color(0x888888));
+                g.setStroke(new BasicStroke(1.4f));
+                if (event.type == TrackingErrorEvents.Type.SWITCH) {
+                    g.drawLine(ex - 4, ey - 4, ex + 4, ey + 4);
+                    g.drawLine(ex + 4, ey - 4, ex - 4, ey + 4);
+                } else if (event.type == TrackingErrorEvents.Type.FRAGMENTATION) {
+                    g.drawRect(ex - 4, ey - 4, 8, 8);
+                } else {
+                    g.drawOval(ex - 4, ey - 4, 8, 8);
+                }
+            }
+            g.setStroke(new BasicStroke(1.0f));
+        }
+
+        private void drawActivityChart(Graphics2D g, int x, int y,
+                                       int w, int h,
+                                       int minFrame, int maxFrame) {
+            drawMiniFrame(g, x, y, w, h,
+                    "Active tracks per frame (detections / tracking coverage)");
+            int px = x + 44;
+            int py = y + 24;
+            int pw = w - 56;
+            int ph = h - 50;
+            g.setColor(miniPalette.plotBackground);
+            g.fillRect(px, py, pw, ph);
+            int[] activity = ReportChartData.activeTracksPerFrame(
+                    data.tracks, minFrame, maxFrame);
+            int maxActivity = 1;
+            for (int count : activity) {
+                maxActivity = Math.max(maxActivity, count);
+            }
+            drawCountAxis(g, px, py, pw, ph, maxActivity);
+            if (activity.length > 0) {
+                double step = activity.length > 1
+                        ? pw / (double) (activity.length - 1) : 0.0;
+                g.setColor(darkPalette() ? new Color(0x56B4E9) : INFO);
+                g.setStroke(new BasicStroke(1.6f,
+                        BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                int prevX = 0;
+                int prevY = 0;
+                for (int i = 0; i < activity.length; i++) {
+                    int cx = px + (int) Math.round(i * step);
+                    int cy = py + ph - (int) Math.round(
+                            ph * activity[i] / (double) maxActivity);
+                    if (i > 0) {
+                        g.drawLine(prevX, prevY, cx, cy);
+                    }
+                    prevX = cx;
+                    prevY = cy;
+                }
+                g.setStroke(new BasicStroke(1.0f));
+            }
+            drawHorizontalAxis(g, px, py + ph, pw, minFrame, maxFrame, false);
         }
 
         private void drawMiniFrame(Graphics2D g, int x, int y, int w, int h,
@@ -438,11 +713,37 @@ public final class ReportChartsDialog extends JDialog {
             for (double step : steps) {
                 maxStep = Math.max(maxStep, step);
             }
+            double threshold = data.maxDisplacementPx;
+            boolean hasThreshold = Double.isFinite(threshold) && threshold > 0.0;
+            double axisMax = hasThreshold
+                    ? Math.max(maxStep, threshold * 1.15) : maxStep;
             int bins = 10;
             int[] counts = ReportChartData.valueHistogram(
-                    steps, 0.0, maxStep, bins);
+                    steps, 0.0, axisMax, bins);
             drawMiniBars(g, x, y, w, h, counts, miniPalette.fixedBar,
-                    0.0, maxStep, true);
+                    0.0, axisMax, true);
+            if (hasThreshold) {
+                int px = x + 30;
+                int py = y + 22;
+                int pw = w - 38;
+                int ph = h - 48;
+                int tx = px + (int) Math.round(threshold / axisMax * pw);
+                g.setColor(darkPalette() ? new Color(0xFF8A8A) : BAD);
+                g.setStroke(new BasicStroke(1.4f,
+                        BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+                        1.0f, new float[]{5.0f, 3.0f}, 0.0f));
+                g.drawLine(tx, py, tx, py + ph);
+                g.setStroke(new BasicStroke(1.0f));
+                g.setFont(SMALL);
+                String label = "maxDisp";
+                int labelW = g.getFontMetrics().stringWidth(label);
+                int labelX = tx + 3 + labelW > px + pw ? tx - 3 - labelW : tx + 3;
+                g.drawString(label, labelX, py + 12);
+            }
+        }
+
+        private boolean darkPalette() {
+            return data.trajectoryBackgroundLuminance < 0.4;
         }
 
         private void drawMiniBars(Graphics2D g, int x, int y, int w, int h,
@@ -517,40 +818,66 @@ public final class ReportChartsDialog extends JDialog {
             }
         }
 
-        private void drawTimePosition(Graphics2D g, int x, int y,
-                                      int w, int h, int minFrame, int maxFrame,
-                                      Track longestTrack) {
-            drawMiniFrame(g, x, y, w, h, "Longest track: X/Y vs frame");
+        private void drawMsdChart(Graphics2D g, int x, int y,
+                                  int w, int h, int minLen, int maxLen) {
+            drawMiniFrame(g, x, y, w, h, "MSD vs lag (all tracks)");
             int px = x + 44;
             int py = y + 22;
             int pw = w - 52;
             int ph = h - 48;
             g.setColor(miniPalette.plotBackground);
             g.fillRect(px, py, pw, ph);
-            drawHorizontalAxis(g, px, py + ph, pw, minFrame, maxFrame, false);
-            if (longestTrack == null || longestTrack.points().size() < 2) {
+
+            List<ReportChartData.MsdCurve> curves =
+                    new ArrayList<ReportChartData.MsdCurve>();
+            int maxLag = 0;
+            double maxMsd = 0.0;
+            for (Track track : data.tracks) {
+                ReportChartData.MsdCurve curve = ReportChartData.msdCurve(track);
+                if (curve == null) {
+                    continue;
+                }
+                curves.add(curve);
+                maxLag = Math.max(maxLag, curve.msd.length - 1);
+                for (double value : curve.msd) {
+                    maxMsd = Math.max(maxMsd, value);
+                }
+            }
+            if (curves.isEmpty()) {
                 g.setColor(miniPalette.unavailable);
                 g.drawString("no track", px + 8, py + ph / 2);
                 return;
             }
-            int frameSpan = Math.max(1, maxFrame - minFrame);
-            double minPos = Double.POSITIVE_INFINITY;
-            double maxPos = Double.NEGATIVE_INFINITY;
-            for (Track.Point point : longestTrack.points()) {
-                minPos = Math.min(minPos,
-                        Math.min(point.spot.x, point.spot.y));
-                maxPos = Math.max(maxPos,
-                        Math.max(point.spot.x, point.spot.y));
+            drawHorizontalAxis(g, px, py + ph, pw, 0, maxLag, false);
+            drawValueAxis(g, px, py, pw, ph, 0.0, maxMsd);
+
+            Graphics2D layer = (Graphics2D) g.create();
+            try {
+                layer.setComposite(AlphaComposite.getInstance(
+                        AlphaComposite.SRC_OVER, 0.7f));
+                layer.setStroke(new BasicStroke(1.0f,
+                        BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                int lenSpan = Math.max(1, maxLen - minLen);
+                for (ReportChartData.MsdCurve curve : curves) {
+                    double t = (curve.length - minLen) / (double) lenSpan;
+                    layer.setColor(lengthColor(t,
+                            data.trajectoryBackgroundLuminance));
+                    int prevX = 0;
+                    int prevY = 0;
+                    for (int lag = 1; lag < curve.msd.length; lag++) {
+                        int cx = px + (int) Math.round(lag * pw / (double) maxLag);
+                        int cy = py + ph - (int) Math.round(
+                                curve.msd[lag] / maxMsd * ph);
+                        if (lag > 1) {
+                            layer.drawLine(prevX, prevY, cx, cy);
+                        }
+                        prevX = cx;
+                        prevY = cy;
+                    }
+                }
+            } finally {
+                layer.dispose();
             }
-            double posSpan = Math.max(1.0, maxPos - minPos);
-            drawValueAxis(g, px, py, pw, ph, minPos, maxPos);
-            drawTimeSeries(g, longestTrack, px, py, pw, ph,
-                    minFrame, frameSpan, minPos, posSpan, true,
-                    miniPalette.seriesX);
-            drawTimeSeries(g, longestTrack, px, py, pw, ph,
-                    minFrame, frameSpan, minPos, posSpan, false,
-                    miniPalette.seriesY);
-            drawSeriesLegend(g, px + pw, py);
         }
 
         private void drawValueAxis(Graphics2D g, int px, int py,
@@ -571,47 +898,6 @@ public final class ReportChartsDialog extends JDialog {
             }
         }
 
-        private void drawTimeSeries(Graphics2D g, Track track,
-                                    int px, int py, int pw, int ph,
-                                    int minFrame, int frameSpan,
-                                    double minPos, double posSpan,
-                                    boolean xCoordinate, Color color) {
-            g.setColor(color);
-            g.setStroke(new BasicStroke(1.2f,
-                    BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            int prevX = 0;
-            int prevY = 0;
-            boolean first = true;
-            for (Track.Point point : track.points()) {
-                int cx = px + (int) Math.round(
-                        (point.spot.frame - minFrame) * pw / (double) frameSpan);
-                double value = xCoordinate ? point.spot.x : point.spot.y;
-                int cy = py + ph - (int) Math.round(
-                        (value - minPos) / posSpan * ph);
-                if (!first) {
-                    g.drawLine(prevX, prevY, cx, cy);
-                }
-                prevX = cx;
-                prevY = cy;
-                first = false;
-            }
-            g.setStroke(new BasicStroke(1.0f));
-        }
-
-        private void drawSeriesLegend(Graphics2D g, int right, int py) {
-            g.setFont(SMALL);
-            int legendX = right - 40;
-            int legendY = py + 4;
-            g.setColor(miniPalette.seriesX);
-            g.fillRect(legendX, legendY, 10, 3);
-            g.setColor(miniPalette.text);
-            g.drawString("X", legendX + 13, legendY + 5);
-            g.setColor(miniPalette.seriesY);
-            g.fillRect(legendX + 26, legendY, 10, 3);
-            g.setColor(miniPalette.text);
-            g.drawString("Y", legendX + 39, legendY + 5);
-        }
-
         private static Color lengthColor(double t, double backgroundLuminance) {
             double value = Double.isNaN(t) ? 0.0 : Math.max(0.0, Math.min(1.0, t));
             Color[] palette = backgroundLuminance < 0.4
@@ -625,6 +911,26 @@ public final class ReportChartsDialog extends JDialog {
                     (int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * f),
                     (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * f),
                     (int) Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * f));
+        }
+
+        private static Color divergingColor(double t, double backgroundLuminance) {
+            double value = Double.isNaN(t) ? 0.5 : Math.max(0.0, Math.min(1.0, t));
+            Color[] palette = backgroundLuminance < 0.4
+                    ? ALPHA_COLORS_DARK_BG : ALPHA_COLORS_BRIGHT_BG;
+            double scaled = value * (palette.length - 1);
+            int index = (int) Math.min(palette.length - 2, Math.floor(scaled));
+            double f = scaled - index;
+            Color a = palette[index];
+            Color b = palette[index + 1];
+            return new Color(
+                    (int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * f),
+                    (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * f),
+                    (int) Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * f));
+        }
+
+        private static Color shortTrackColor(double backgroundLuminance) {
+            return backgroundLuminance < 0.4
+                    ? new Color(0x777777) : new Color(0x9E9E9E);
         }
 
         private void drawCard(Graphics2D g, Metric metric, int x, int y,

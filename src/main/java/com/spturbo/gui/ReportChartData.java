@@ -1,5 +1,7 @@
 package com.spturbo.gui;
 
+import com.spturbo.model.GroundTruth;
+import com.spturbo.model.GroundTruthCsv;
 import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.Track;
 import com.spturbo.model.TrackingCsv;
@@ -173,6 +175,10 @@ public final class ReportChartData {
     public final List<Track> tracks;
     public final Image trajectoryBackground;
     public final double trajectoryBackgroundLuminance;
+    /** max_displacement_px from the tracks CSV header; NaN when absent. */
+    public final double maxDisplacementPx;
+    /** 重建的误差事件；无 GT 时为空列表。 */
+    public final List<TrackingErrorEvents.Event> trackingEvents;
     public final String thresholdNote =
             "* Color bands are regression guides; final judgment requires human review.";
 
@@ -184,7 +190,9 @@ public final class ReportChartData {
                             List<Metric> ablation,
                             List<Track> tracks,
                             Image trajectoryBackground,
-                            double trajectoryBackgroundLuminance) {
+                            double trajectoryBackgroundLuminance,
+                            double maxDisplacementPx,
+                            List<TrackingErrorEvents.Event> trackingEvents) {
         this.module = module;
         this.source = source == null ? "" : source.getFileName().toString();
         this.groundTruthAvailable = groundTruthAvailable;
@@ -201,6 +209,8 @@ public final class ReportChartData {
         this.tracks = Collections.unmodifiableList(tracks);
         this.trajectoryBackground = trajectoryBackground;
         this.trajectoryBackgroundLuminance = trajectoryBackgroundLuminance;
+        this.maxDisplacementPx = maxDisplacementPx;
+        this.trackingEvents = Collections.unmodifiableList(trackingEvents);
         List<MetricGroup> ablationGroups = new ArrayList<MetricGroup>();
         if (!ablation.isEmpty()) {
             ablationGroups.add(new MetricGroup("Ablation: error attribution",
@@ -218,9 +228,35 @@ public final class ReportChartData {
                 loaded == null ? 0.5 : loaded.luminance;
         Map<String, Double> evaluation =
                 EvaluationHeaderSupport.readEvaluation(tracksCsv);
+        Map<String, String> parameters =
+                EvaluationHeaderSupport.readParameters(tracksCsv);
         Map<String, Double> ablation =
                 TrackingReportSupport.readAblation(tracksCsv);
         boolean gt = flag(evaluation, "ground_truth_available");
+        double maxDisplacement = Double.NaN;
+        try {
+            String raw = parameters.get("max_displacement_px");
+            if (raw != null) {
+                maxDisplacement = Double.parseDouble(raw);
+            }
+        } catch (NumberFormatException ignored) {
+            // 参数缺失或格式错误时，阈值线不显示
+        }
+
+        List<TrackingErrorEvents.Event> trackingEvents =
+                new ArrayList<TrackingErrorEvents.Event>();
+        try {
+            String base = SimulationOutputPaths.sourceBaseForTracks(tracksCsv);
+            Path truthCsv = tracksCsv.toAbsolutePath().getParent().resolve(
+                    SimulationOutputPaths.truthCsvName(base));
+            if (Files.isRegularFile(truthCsv)) {
+                GroundTruth truth = GroundTruthCsv.read(truthCsv);
+                trackingEvents = TrackingErrorEvents.compute(
+                        truth, tracks, maxDisplacement);
+            }
+        } catch (Exception ignored) {
+            // GT 缺失或格式不匹配时，误差事件图留空，不影响其他指标
+        }
 
         Metric particleMatch = ratio(evaluation, "gt_particle_match_rate",
                 "GT particle match rate\n(matched/visible GT particles)",
@@ -289,7 +325,8 @@ public final class ReportChartData {
         return new ReportChartData("Tracking", tracksCsv, gt,
                 primaryGroups, groundTruth,
                 Collections.<Metric>emptyList(), ablationRows,
-                tracks, background, backgroundLuminance);
+                tracks, background, backgroundLuminance, maxDisplacement,
+                trackingEvents);
     }
 
     public static ReportChartData forDetection(Path detectionCsv) throws IOException {
@@ -322,7 +359,8 @@ public final class ReportChartData {
                         primary, 4)),
                 Collections.<Metric>emptyList(), supporting,
                 Collections.<Metric>emptyList(),
-                Collections.<Track>emptyList(), null, 0.5);
+                Collections.<Track>emptyList(), null, 0.5, Double.NaN,
+                Collections.<TrackingErrorEvents.Event>emptyList());
     }
 
     public static ReportChartData forDenoise(Path denoisedTiff) throws IOException {
@@ -361,7 +399,8 @@ public final class ReportChartData {
                         primary, 4)),
                 Collections.<Metric>emptyList(), supporting,
                 Collections.<Metric>emptyList(),
-                Collections.<Track>emptyList(), null, 0.5);
+                Collections.<Track>emptyList(), null, 0.5, Double.NaN,
+                Collections.<TrackingErrorEvents.Event>emptyList());
     }
 
     private static Metric rate(Map<String, Double> values, String key,
@@ -498,6 +537,124 @@ public final class ReportChartData {
         return Math.max(0.0, Math.min(1.0, (median - min) / (max - min)));
     }
 
+    /** Time-averaged mean squared displacement of one track. */
+    public static final class MsdCurve {
+        public final int id;
+        public final int length;
+        /** msd[lag] for lag = 0..maxLag, where maxLag = length/2. */
+        public final double[] msd;
+
+        MsdCurve(int id, int length, double[] msd) {
+            this.id = id;
+            this.length = length;
+            this.msd = msd;
+        }
+    }
+
+    /**
+     * 时间平均 MSD：对 lag=0..N/2，MSD(lag)=mean(|r(t+lag)-r(t)|²)。
+     * lag=0 恒为 0；点数不足 2 的轨迹返回 null。
+     */
+    public static MsdCurve msdCurve(Track track) {
+        if (track == null || track.points().size() < 2) {
+            return null;
+        }
+        List<Track.Point> points = track.points();
+        int maxLag = points.size() / 2;
+        double[] msd = new double[maxLag + 1];
+        for (int lag = 1; lag <= maxLag; lag++) {
+            double sum = 0.0;
+            int count = 0;
+            for (int t = 0; t + lag < points.size(); t++) {
+                double dx = points.get(t + lag).spot.x - points.get(t).spot.x;
+                double dy = points.get(t + lag).spot.y - points.get(t).spot.y;
+                sum += dx * dx + dy * dy;
+                count++;
+            }
+            msd[lag] = count == 0 ? 0.0 : sum / count;
+        }
+        return new MsdCurve(track.id(), points.size(), msd);
+    }
+
+    /** Diffusion coefficient D (px²/frame) and anomalous exponent α from MSD. */
+    public static final class DiffusionFit {
+        public final int id;
+        public final int length;
+        public final double d;
+        public final double alpha;
+        public final boolean dReliable;
+        public final boolean alphaReliable;
+
+        DiffusionFit(int id, int length, double d, double alpha,
+                     boolean dReliable, boolean alphaReliable) {
+            this.id = id;
+            this.length = length;
+            this.d = d;
+            this.alpha = alpha;
+            this.dReliable = dReliable;
+            this.alphaReliable = alphaReliable;
+        }
+    }
+
+    /** Fit D and α for one track; null when the track has fewer than 2 points. */
+    public static DiffusionFit fitDiffusion(Track track) {
+        MsdCurve curve = msdCurve(track);
+        if (curve == null) {
+            return null;
+        }
+        return fitDiffusionFromMsd(curve.id, curve.length, curve.msd);
+    }
+
+    /**
+     * 线性拟合 MSD = 4·D·τ + c 得 D；log-log 拟合 MSD ∝ τ^α 得 α。
+     * D 在 N≥8 时可靠，α 在 N≥16 时可靠；静止轨迹 D=α=0。
+     */
+    public static DiffusionFit fitDiffusionFromMsd(int id, int length,
+                                                   double[] msd) {
+        if (msd == null || msd.length < 2) {
+            return new DiffusionFit(id, length, 0.0, 0.0, false, false);
+        }
+        double sx = 0.0;
+        double sy = 0.0;
+        double sxy = 0.0;
+        double sxx = 0.0;
+        int n = 0;
+        for (int lag = 1; lag < msd.length; lag++) {
+            double x = lag;
+            double value = msd[lag];
+            sx += x;
+            sy += value;
+            sxy += x * value;
+            sxx += x * x;
+            n++;
+        }
+        double slope = n > 1 && n * sxx - sx * sx > 0.0
+                ? (n * sxy - sx * sy) / (n * sxx - sx * sx) : 0.0;
+        double d = Math.max(0.0, slope / 4.0);
+
+        double lx = 0.0;
+        double ly = 0.0;
+        double lxy = 0.0;
+        double lxx = 0.0;
+        int ln = 0;
+        for (int lag = 1; lag < msd.length; lag++) {
+            if (!(msd[lag] > 0.0)) {
+                continue;
+            }
+            double x = Math.log(lag);
+            double value = Math.log(msd[lag]);
+            lx += x;
+            ly += value;
+            lxy += x * value;
+            lxx += x * x;
+            ln++;
+        }
+        double alpha = ln >= 2 && ln * lxx - lx * lx > 0.0
+                ? (ln * lxy - lx * ly) / (ln * lxx - lx * lx) : 0.0;
+        return new DiffusionFit(id, length, d, alpha,
+                length >= 8, length >= 16);
+    }
+
     /** Histogram of track point counts, using {@code bins} equal-width buckets. */
     public static int[] lengthHistogram(List<Track> tracks, int bins) {
         if (bins < 1) {
@@ -555,6 +712,54 @@ public final class ReportChartData {
             values[i] = steps.get(i).doubleValue();
         }
         return values;
+    }
+
+    /** 相邻帧位移方向角（弧度，-π..π）。 */
+    public static double[] stepDirections(List<Track> tracks) {
+        List<Double> angles = new ArrayList<Double>();
+        if (tracks != null) {
+            for (Track track : tracks) {
+                if (track == null) {
+                    continue;
+                }
+                List<Track.Point> points = track.points();
+                for (int i = 1; i < points.size(); i++) {
+                    double dx = points.get(i).spot.x - points.get(i - 1).spot.x;
+                    double dy = points.get(i).spot.y - points.get(i - 1).spot.y;
+                    if (dx != 0.0 || dy != 0.0) {
+                        angles.add(Double.valueOf(Math.atan2(dy, dx)));
+                    }
+                }
+            }
+        }
+        double[] out = new double[angles.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = angles.get(i).doubleValue();
+        }
+        return out;
+    }
+
+    /** 每帧的活跃轨迹数；帧号从 first 到 last，索引 = frame - first。 */
+    public static int[] activeTracksPerFrame(List<Track> tracks,
+                                             int first, int last) {
+        if (last < first) {
+            return new int[0];
+        }
+        int[] counts = new int[last - first + 1];
+        if (tracks == null) {
+            return counts;
+        }
+        for (Track track : tracks) {
+            if (track == null) {
+                continue;
+            }
+            int start = Math.max(first, track.firstFrame());
+            int end = Math.min(last, track.lastFrame());
+            for (int frame = start; frame <= end; frame++) {
+                counts[frame - first]++;
+            }
+        }
+        return counts;
     }
 
     /** Evenly spaced tick values from {@code lo} to {@code hi} inclusive. */

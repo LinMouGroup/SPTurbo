@@ -371,6 +371,87 @@ public class ReportChartDataTest {
     }
 
     @Test
+    public void diffusionFitRecoversKnownDAndAlpha() {
+        int n = 20;
+        double[] msd = new double[n / 2 + 1];
+        double d = 2.0;
+        for (int lag = 1; lag < msd.length; lag++) {
+            msd[lag] = 4.0 * d * lag; // α=1 布朗：MSD=4Dτ
+        }
+        ReportChartData.DiffusionFit fit =
+                ReportChartData.fitDiffusionFromMsd(1, n, msd);
+        assertEquals(d, fit.d, 1e-6);
+        assertEquals(1.0, fit.alpha, 1e-6);
+        assertTrue(fit.dReliable);
+        assertTrue(fit.alphaReliable);
+    }
+
+    @Test
+    public void diffusionFitDetectsDirectedAndConfined() {
+        int n = 20;
+        double[] directed = new double[n / 2 + 1];
+        for (int lag = 1; lag < directed.length; lag++) {
+            directed[lag] = 3.0 * lag * lag; // α=2 定向
+        }
+        ReportChartData.DiffusionFit directedFit =
+                ReportChartData.fitDiffusionFromMsd(2, n, directed);
+        assertEquals(2.0, directedFit.alpha, 1e-6);
+
+        double[] confined = new double[n / 2 + 1];
+        ReportChartData.DiffusionFit confinedFit =
+                ReportChartData.fitDiffusionFromMsd(3, n, confined);
+        assertEquals(0.0, confinedFit.d, 1e-9);
+        assertEquals(0.0, confinedFit.alpha, 1e-9);
+    }
+
+    @Test
+    public void diffusionFitFlagsShortTracksUnreliable() {
+        double[] msd = {0.0, 4.0, 8.0};
+        ReportChartData.DiffusionFit fit =
+                ReportChartData.fitDiffusionFromMsd(4, 6, msd);
+        assertTrue(!fit.dReliable);
+        assertTrue(!fit.alphaReliable);
+        assertNull(ReportChartData.fitDiffusion(null));
+    }
+
+    @Test
+    public void msdCurveOfStationaryTrackIsZero() {
+        com.spturbo.model.Track track = new com.spturbo.model.Track(1);
+        for (int i = 0; i < 6; i++) {
+            track.add(spot(i + 1, 4.0, 7.0), false);
+        }
+        ReportChartData.MsdCurve curve = ReportChartData.msdCurve(track);
+        assertEquals(6, curve.length);
+        assertEquals(3, curve.msd.length - 1);
+        for (double value : curve.msd) {
+            assertEquals(0.0, value, 1e-9);
+        }
+    }
+
+    @Test
+    public void msdCurveOfUniformMotionIsQuadratic() {
+        com.spturbo.model.Track track = new com.spturbo.model.Track(2);
+        for (int i = 0; i < 8; i++) {
+            track.add(spot(i + 1, 2.0 * i, 3.0 * i), false);
+        }
+        ReportChartData.MsdCurve curve = ReportChartData.msdCurve(track);
+        int maxLag = curve.msd.length - 1;
+        assertEquals(4, maxLag);
+        for (int lag = 1; lag <= maxLag; lag++) {
+            double vSquared = 2.0 * 2.0 + 3.0 * 3.0;
+            assertEquals(vSquared * lag * lag, curve.msd[lag], 1e-9);
+        }
+    }
+
+    @Test
+    public void msdCurveRejectsShortTracks() {
+        com.spturbo.model.Track track = new com.spturbo.model.Track(3);
+        track.add(spot(1, 0.0, 0.0), false);
+        assertNull(ReportChartData.msdCurve(track));
+        assertNull(ReportChartData.msdCurve(null));
+    }
+
+    @Test
     public void lengthHistogramBinsTrackSizes() {
         List<com.spturbo.model.Track> tracks = Arrays.asList(
                 track(1, 2), track(2, 4), track(3, 6));
@@ -474,6 +555,50 @@ public class ReportChartDataTest {
             }
         }
         throw new AssertionError("Missing metric: " + key);
+    }
+
+    @Test
+    public void tracksDataReadsMaxDisplacementParameter() throws Exception {
+        Path csv = write("params.csv", Arrays.asList(
+                "# module=Tracking",
+                "# max_displacement_px=3.5",
+                "# evaluation.ground_truth_available=0.000000",
+                "track_id,frame,x_px,y_px,gap_link",
+                "1,1,10,10,0"));
+        ReportChartData data = ReportChartData.forTracking(csv);
+        assertEquals(3.5, data.maxDisplacementPx, 1e-9);
+    }
+
+    @Test
+    public void stepDirectionsSkipZeroDisplacement() {
+        com.spturbo.model.Track track = new com.spturbo.model.Track(1);
+        track.add(spot(1, 0.0, 0.0), false);
+        track.add(spot(2, 0.0, 0.0), false);
+        track.add(spot(3, 1.0, 0.0), false);
+        track.add(spot(4, 1.0, 1.0), false);
+        double[] angles = ReportChartData.stepDirections(Arrays.asList(track));
+        assertEquals(2, angles.length);
+        assertEquals(0.0, angles[0], 1e-9);
+        assertEquals(Math.PI / 2.0, angles[1], 1e-9);
+    }
+
+    @Test
+    public void activeTracksPerFrameCountsOverlap() {
+        List<com.spturbo.model.Track> tracks = Arrays.asList(
+                trackRange(1, 1, 3), trackRange(2, 2, 4));
+        org.junit.Assert.assertArrayEquals(new int[]{1, 2, 2, 1},
+                ReportChartData.activeTracksPerFrame(tracks, 1, 4));
+        org.junit.Assert.assertArrayEquals(new int[]{0},
+                ReportChartData.activeTracksPerFrame(tracks, 9, 9));
+    }
+
+    private static com.spturbo.model.Track trackRange(int id, int first,
+                                                      int last) {
+        com.spturbo.model.Track track = new com.spturbo.model.Track(id);
+        for (int frame = first; frame <= last; frame++) {
+            track.add(spot(frame, frame, frame), false);
+        }
+        return track;
     }
 
     private Path write(String name, List<String> lines) throws Exception {

@@ -162,6 +162,19 @@ public class GuiLayoutTest {
     }
 
     @Test
+    public void alphaDivergingPaletteHasDistinctEnds() throws Exception {
+        java.lang.reflect.Field bright = ReportChartsDialog.class
+                .getDeclaredField("ALPHA_COLORS_BRIGHT_BG");
+        bright.setAccessible(true);
+        java.awt.Color[] palette = (java.awt.Color[]) bright.get(null);
+        assertEquals(3, palette.length);
+        assertTrue("low end must be blue", palette[0].getBlue() > palette[0].getRed());
+        assertTrue("high end must be red",
+                palette[2].getRed() > palette[2].getBlue()
+                        && palette[2].getRed() > palette[2].getGreen());
+    }
+
+    @Test
     public void initialTabArgumentSelectsRequestedTab() {
         Assume.assumeFalse("SPTFrame requires a display",
                 GraphicsEnvironment.isHeadless());

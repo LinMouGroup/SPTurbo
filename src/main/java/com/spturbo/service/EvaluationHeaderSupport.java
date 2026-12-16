@@ -76,6 +76,24 @@ public final class EvaluationHeaderSupport {
         return parseEvaluation(splitLines(text));
     }
 
+    /** 从 CSV 的开头注释读取顶层参数（非 evaluation. 前缀）。 */
+    public static Map<String, String> readParameters(Path csv) throws IOException {
+        Map<String, String> values = new LinkedHashMap<String, String>();
+        for (String raw : readLeadingComments(csv)) {
+            String comment = stripComment(raw);
+            if (comment.isEmpty() || comment.startsWith("section=")
+                    || comment.startsWith(PREFIX)) {
+                continue;
+            }
+            int eq = comment.indexOf('=');
+            if (eq > 0) {
+                values.put(comment.substring(0, eq).trim(),
+                        comment.substring(eq + 1).trim());
+            }
+        }
+        return Collections.unmodifiableMap(values);
+    }
+
     /** 从 TIFF metadata 文本读取参数。 */
     public static Map<String, String> readParameters(String text) {
         Map<String, String> values = new LinkedHashMap<String, String>();

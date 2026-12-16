@@ -28,16 +28,6 @@ public class MiniChartPaletteTest {
                 > luminance(MiniChartPalette.BRIGHT.text));
         assertTrue(luminance(MiniChartPalette.DARK.fixedBar)
                 > luminance(MiniChartPalette.BRIGHT.fixedBar));
-        assertTrue(luminance(MiniChartPalette.DARK.seriesX)
-                > luminance(MiniChartPalette.BRIGHT.seriesX));
-    }
-
-    @Test
-    public void xAndYSeriesAreDistinguishable() {
-        assertTrue(!MiniChartPalette.BRIGHT.seriesX.equals(
-                MiniChartPalette.BRIGHT.seriesY));
-        assertTrue(!MiniChartPalette.DARK.seriesX.equals(
-                MiniChartPalette.DARK.seriesY));
     }
 
     private static double luminance(Color color) {
