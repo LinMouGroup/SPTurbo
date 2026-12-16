@@ -83,7 +83,7 @@ spt/
 ```
 
 Simulated Data 的输出目录由面板里的 `Output Directory` 显式选择并记忆，首次默认用系统桌面下的 `SPTurbo_results_yyyyMMdd`（按当天日期）。桌面位置按平台解析：Windows 查用户 Shell Folder 注册表（因此 OneDrive 重定向只有真的生效时才会跟随），macOS/Linux 优先读 XDG `user-dirs.dirs`，否则用 `~/Desktop`，都没有时退回用户主目录。记忆时优先保存相对桌面的路径，换电脑后按当前桌面重新解析；桌面外的目录仍保存绝对路径。旧版 `SPTurbo/simulations`、`SPTurbo` 以及旧的 `SPTurbo_results_yyyyMMdd` 偏好都会自动迁移到当天目录。
-所有结果平铺在同一目录，**不建子目录**。每次运行分配一个 `yyyyMMdd_HHmmss` run ID，同秒冲突追加 `-2`、`-3`。模拟数据文件为 `sim_<runId>_data.tif` 与 `sim_<runId>_groundtruth.csv`；后续模块统一采用 source-centric 后缀命名，以当前输入文件名去扩展名后的 base 为基准，输出 `<base>-denoised.tif`、`<base>-detection.csv`、`<base>-tracks.csv`：Denoise 评估写入 TIFF `Info` metadata，Detection 评估写入 CSV `#` 注释头，Tracking 的 metrics / evaluation / ablation 写入 CSV `#` 注释头；XLSX 人工核验报告按需导出为 `<base>-denoise-report.xlsx`、`<base>-detection-report.xlsx`、`<base>-tracking-report.xlsx`。Detection 会从 `<base>-denoised.tif` 恢复同一个 base，Tracking 会从 `<base>-detection.csv` 恢复同一个 base，因此后缀不会层层累积。TIFF 或 CSV 写失败都会作为错误上报，不会静默跳过。
+所有结果平铺在同一目录，**不建子目录**。每次运行分配一个 `yyyyMMdd_HHmmss` run ID，同秒冲突追加 `-2`、`-3`。模拟数据文件为 `sim_<runId>_data.tif` 与 `sim_<runId>_groundtruth.csv`；后续模块统一采用 source-centric 后缀命名，以当前输入文件名去扩展名后的 base 为基准，输出 `<base>-denoised.tif`、`<base>-detection.csv`、`<base>-tracks.csv`：三个模块统一使用 `Evaluation` 作为评估 section / XLSX sheet；Denoise 评估写入 TIFF `Info` metadata，Detection 与 Tracking 的 evaluation 写入 CSV `#` 注释头，Tracking 另以独立 `ablation` section 写入误差归因（不再有 `Metrics` section/sheet）；XLSX 人工核验报告按需导出为 `<base>-denoise-report.xlsx`、`<base>-detection-report.xlsx`、`<base>-tracking-report.xlsx`；三模块的 `Evaluation` sheet 统一为 `Group | Metric | Value` 三列，并按 `Ground truth → Evaluation → Supporting` 三段排序；Tracking 的 `Ablation` sheet 同样使用三列，按 `Baseline (L0) → Tracking stage (L1) → Full pipeline (L2) → Total delta` 四段排序。Detection 会从 `<base>-denoised.tif` 恢复同一个 base，Tracking 会从 `<base>-detection.csv` 恢复同一个 base，因此后缀不会层层累积。TIFF 或 CSV 写失败都会作为错误上报，不会静默跳过。
 Simulated Data 默认粒子数 `50`、帧数 `50`；`Motion Combination` 默认只勾选 `Brownian`。暴露的 `Frame Rate (fps)` 与 `Brownian D (µm²/s)` 中，fps 必须大于 0，内部换算 `dt = 1 / fps`。`Randomize D` 默认勾选，保持每个粒子在典型范围随机 D；取消勾选后，BROWNIAN、BLINKING 与 CONFINED 的布朗扩散分量使用固定 D，CTRW 与 MULTISTATE 的其余参数仍按原范围随机。
 界面长度单位采用 microscopy 习惯：`Pixel Size (µm/pixel)` 默认 `0.1`，`Localization Error (µm)` 默认 `0.01`；在配置边界乘以 1000 转成内部 nm。模型与轨迹 CSV 仍保留 `*_nm` 列以兼容历史数据，CSV 头同时写入 `pixel_size_um`、`loc_error_um` 及对应 nm 值。CSV 参数注释统一用 ASCII 的 `um` 与 `um^2/s`，避免 `µ`/`μ` 在非 UTF-8 环境乱码；界面仍显示 `µm`。
 Denoise 和 Detection 的输出写到输入文件所在目录，未选择输入文件时使用当前工作目录。所有下游输出统一使用 source-centric 后缀命名，不再根据模拟/真实数据或 `WorkingSet.runId()` 切换规则；`WorkingSet` 仅保存各步骤结果路径并供 `Use ... Output` 显式选用。
@@ -104,7 +104,7 @@ Detection 在图像副本上用黄色圆圈标出检测点，`DETECT` 成功后�
 - GUI 只收集参数与展示结果；算法调度、CSV 写出和日志由 `com.spturbo.service` 完成。
 - Detection / Tracking 成功后自动在图像副本上显示结果叠加：`DETECT` 显示检测点，`TRACK` 显示轨迹；`Show Overlay` / `Show Tracks` 用于手动显示或关闭后重新显示，自动叠加失败只写警告。
 - `Open XLSX Report` 由 `XlsxReportOpener` 统一实现：报告最新时直接打开，过期时通过 `TaskRunner` 后台重建；外部程序打开失败只记录 `WARNING: <模块>: ...`，不改变导出结果。
-- `View Report Charts` 由 `ReportChartData` + `ReportChartsDialog` 统一实现，图表只展示真实存在的指标；无真值或没有好坏阈值的项分别显示 `n/a` / `Info`，不得伪造判定。
+- `View Report Charts` 由 `ReportChartData` + `ReportChartsDialog` 统一实现，图表只展示真实存在的指标；无真值或没有好坏阈值的项分别显示 `n/a` / `Info`，不得伪造判定。图表标题统一为 `Key evaluation metrics` / `Supporting evaluation metrics`，Tracking 另有 `Ground truth` 与 `Ablation: error attribution`；条形图使用各自独立尺度并在底部固定提示，不暗示跨指标可直接比较。
 - `WorkingSet` 显式保存当前 run ID、最近一次显式选择的数据源 base 和上一步输出路径；面板里的 `Use ... Output` 按钮由用户显式点击，插件启动时不自动读取活动图像。
 - Working Set 状态由 `WorkingSet` 状态变化事件立即触发刷新，2 秒定时器仅作为兜底安全网；不再提供 `Refresh` 手动按钮。状态按行显示，每个字段一行，长文件名自动换行；事件刷新与定时刷新都只更新显示，不会自动从磁盘或活动图像推断结果来替代显式选择。`Source` 行始终显示当前数据：模拟数据为 `sim_<runId>_data`，真实数据为显式选择的输入文件 base；若已登记结果的文件名 base 不一致，则显示 `mixed (check input selections)`，底层数据源仍取最近一次显式选择。
 - Detection / Denoise / Tracking 的输入区使用单行 `SourcePanel`：文件名过长时截断显示，完整路径通过 tooltip 查看；Input 区与固定参数区使用 `FixedHeightPanel`，不会被 `BoxLayout` 垂直拉伸。
@@ -231,7 +231,7 @@ mvn test -Dtest=BenchmarkRegressionTest,BenchmarkHoldoutTest
 
 ## 构建与部署（标准方法）
 
-> 以后说「部署」即按此流程执行：先 `mvn clean package`（含测试）→ 复制 JAR → 重启 ImageJ。
+> 以后说「部署」即按此流程执行：先 `mvn clean package`（含测试）→ 复制 JAR → 自动启动 ImageJ 并通过宏打开 SPTurbo。
 
 **关键路径（固定）**
 
@@ -250,11 +250,38 @@ mvn clean package
 ```
 
 2. 确认 `target\SPTurbo_vyyyyMMdd.jar` 生成且包含 `plugins.config`。
-3. 如果 ImageJ 正在运行，先退出，避免 JAR 被占用。
-4. 将 JAR 复制到 `C:\Users\hual\ij154-win-java8\ImageJ\plugins`（同名覆盖即可，不会产生重复菜单）。
-5. 重启 ImageJ，菜单 `Plugins > SPTurbo` 即加载新版本。
+3. 以进程名 `ImageJ` 或可执行文件路径判断 ImageJ 是否运行（不要用窗口标题匹配，避免误判其他编辑器）；若正在运行，先退出，避免 JAR 被占用。若 ImageJ 未响应正常关闭，用户已预先授权 AI 直接强制结束该进程（`Stop-Process -Force`），无需再次询问，随后继续部署并自动重启。
+4. 将 JAR 复制到 `C:\Users\hual\ij154-win-java8\ImageJ\plugins`（同名覆盖即可，不会产生重复菜单），随后按下面的「过期 JAR 自动清理」规则删除旧版本。
+5. 自动启动：`Start-Process "C:\Users\hual\ij154-win-java8\ImageJ\ImageJ.exe" -ArgumentList "-macro", "C:\Users\hual\ij154-win-java8\ImageJ\macros\SPTurboLaunch.ijm"`。宏内容为 `run("SPTurbo", "tab=Tracking");`（`tab=` 值由 AI 按下面的推断规则更新），ImageJ 启动后直接打开 SPTurbo 工作台并选中对应标签。若 ImageJ 已在运行，先退出再部署，避免 JAR 被占用或重复启动。
 
 > 当前 SPT 没有独立 `deploy.ps1`；部署由上述 Maven 打包 + 复制流程完成。AI 会话中可直接执行。
+
+### 过期 JAR 自动清理
+
+- **范围**：仅 `C:\Users\hual\ij154-win-java8\ImageJ\plugins\SPTurbo_v*.jar`，不碰其他插件或文件。
+- **时机**：复制本次 JAR 之后、启动 ImageJ 之前。
+- **判定**：保留本次部署的 JAR（按文件名精确匹配），删除其余所有 `SPTurbo_v*.jar`。
+- 该步骤由 AI 每次部署自动执行，无需询问。
+
+### 启动标签自动推断（`tab=` 参数）
+
+宏 `SPTurboLaunch.ijm` 中的 `run("SPTurbo", "tab=<标签>");` 会在启动时直接选中对应 tab；合法值为
+`Simulated Data`、`Denoise`、`Detection`、`Tracking`、`Analysis`（忽略大小写，也可用 0–4 索引）。
+参数缺省或无法识别时保持默认标签，不影响启动。
+
+AI 在每次部署时按本次改动的文件路径更新 `tab=` 值：
+
+| 改动文件（类名前缀 / 目录） | 选中标签 |
+| --- | --- |
+| `SimulatedDataPanel`、`Simulation*`、`ImageGenerator*` | `Simulated Data` |
+| `DenoisePanel`、`DenoiseProcessor*` | `Denoise` |
+| `DetectionPanel`、`SpotDetector*`、`Detection*` | `Detection` |
+| `TrackingPanel`、`TrackingProcessor*`、`Track*`、`Trajectory*` | `Tracking` |
+| `Analysis*`、`ReportChart*`、`Evaluation*`、`Report*` | `Analysis` |
+
+**回退规则**：共享 / 跨 tab 文件（`SPTFrame`、`SPTurbo_`、`WorkingSet`、`RoiEnabler`、文档、构建脚本等）
+不单独决定标签；若本次改动没有明确落到某个 tab，则沿用宏中上一次推断的 `tab=` 值
+（当前为 `Tracking`），避免误判导致跳错标签。
 
 ## IDE 使用
 

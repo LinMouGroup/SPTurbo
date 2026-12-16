@@ -3,6 +3,7 @@ package com.spturbo.service;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.spturbo.api.DenoiseConfig;
@@ -29,9 +30,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.Test;
@@ -78,7 +82,8 @@ public class ServiceCsvTest {
             assertEquals("cell_stack-tracks.csv",
                     result.tracksPath.getFileName().toString());
             assertEquals("# SPTurbo " + TrackingCsv.VERSION, tracks.get(0));
-            assertTrue(tracks.contains("# section=metrics"));
+            assertTrue(tracks.contains("# section=evaluation"));
+            assertFalse(tracks.contains("# section=metrics"));
             assertTrue(result.summary.contains("track"));
             assertFalse(Files.exists(dir.resolve("cell_stack-metrics.csv")));
         } finally {
@@ -140,11 +145,15 @@ public class ServiceCsvTest {
             assertEquals("L1_moderate-tracks.csv",
                     result.tracksPath.getFileName().toString());
             Map<String, Double> embedded =
-                    TrackingReportSupport.readMetrics(tracks);
+                    EvaluationHeaderSupport.readEvaluation(tracks);
             assertEquals(Double.valueOf(1.0),
                     Double.valueOf(embedded.get("ground_truth_available")));
             assertEquals(Double.valueOf(1.0),
-                    Double.valueOf(embedded.get("gt_particles")));
+                    Double.valueOf(embedded.get("gt_particles_visible")));
+            assertEquals(Double.valueOf(1.0),
+                    Double.valueOf(embedded.get("gt_particles_matched")));
+            assertFalse(embedded.containsKey("gt_particles"));
+            assertFalse(embedded.containsKey("tracks"));
             assertFalse(Files.exists(dir.resolve("L1_moderate-metrics.csv")));
             assertFalse(Files.exists(dir.resolve("L1_moderate-evaluation.csv")));
             assertFalse(Files.exists(dir.resolve("L1_moderate-ablation.csv")));
@@ -219,15 +228,123 @@ public class ServiceCsvTest {
             assertTrue(Files.isRegularFile(report));
             try (InputStream in = Files.newInputStream(report);
                  Workbook workbook = WorkbookFactory.create(in)) {
-                assertEquals(5, workbook.getNumberOfSheets());
+                assertEquals(4, workbook.getNumberOfSheets());
                 assertNotNull(workbook.getSheet("Readme"));
                 assertNotNull(workbook.getSheet("Tracks"));
-                assertNotNull(workbook.getSheet("Metrics"));
-                assertNotNull(workbook.getSheet("Evaluation"));
-                assertNotNull(workbook.getSheet("Ablation"));
+                assertNull(workbook.getSheet("Metrics"));
+                assertGroupedSheetHeader(workbook, "Evaluation");
+                Sheet evaluationSheet = workbook.getSheet("Evaluation");
+                assertEquals("Ground truth",
+                        evaluationSheet.getRow(1).getCell(0)
+                                .getStringCellValue());
                 assertEquals("ground_truth_available",
-                        workbook.getSheet("Metrics").getRow(1)
-                                .getCell(0).getStringCellValue());
+                        evaluationSheet.getRow(1).getCell(1)
+                                .getStringCellValue());
+                assertNotNull(workbook.getSheet("Ablation"));
+                assertGroupedSheetHeader(workbook, "Ablation");
+                Sheet ablationSheet = workbook.getSheet("Ablation");
+                assertEquals("Baseline (L0)",
+                        ablationSheet.getRow(1).getCell(0)
+                                .getStringCellValue());
+                assertEquals("gt_particles_l0",
+                        ablationSheet.getRow(1).getCell(1)
+                                .getStringCellValue());
+
+                List<String> expectedEvaluation = Arrays.asList(
+                        "ground_truth_available",
+                        "gt_particles_visible",
+                        "gt_particles_matched",
+                        "gt_particles_fragmented",
+                        "gt_frames_covered",
+                        "gt_frames_visible",
+                        "completeness",
+                        "purity",
+                        "mean_rmse_px",
+                        "identity_switch_rate",
+                        "identity_switches",
+                        "track_fragmentations",
+                        "matched_tracks",
+                        "matched_track_points",
+                        "unmatched_tracks",
+                        "total_spots",
+                        "accepted_tracks",
+                        "filtered_tracks",
+                        "mean_track_length");
+                List<String> evaluation =
+                        evaluationMetricKeys(workbook);
+                List<String> expectedAblation = Arrays.asList(
+                        "gt_particles_l0",
+                        "perfect_detection_points",
+                        "l0_fragmentations",
+                        "l0_identity_switches",
+                        "l1_fragmentations",
+                        "l1_identity_switches",
+                        "l1_tracks",
+                        "delta_fragmentation_from_tracking",
+                        "delta_switch_from_tracking",
+                        "l2_fragmentations",
+                        "l2_identity_switches",
+                        "l2_tracks",
+                        "delta_fragmentation_from_detection",
+                        "delta_switch_from_detection",
+                        "delta_fragmentation_total",
+                        "delta_switch_total");
+                List<String> ablation =
+                        metricSheetColumn(workbook, "Ablation", 1);
+                assertEquals(expectedEvaluation, evaluation);
+                assertEquals(expectedEvaluation, new ArrayList<String>(
+                        EvaluationHeaderSupport.readEvaluation(tracks)
+                                .keySet()));
+                assertEquals(Arrays.asList(
+                        "Ground truth", "Ground truth", "Ground truth",
+                        "Ground truth", "Ground truth", "Ground truth",
+                        "Evaluation", "Evaluation", "Evaluation", "Evaluation",
+                        "Evaluation", "Evaluation", "Evaluation", "Evaluation",
+                        "Evaluation",
+                        "Supporting", "Supporting", "Supporting", "Supporting"),
+                        evaluationGroups(workbook));
+                assertEquals(evaluation.size(),
+                        new HashSet<String>(evaluation).size());
+                assertFalse(evaluation.contains("gt_particles"));
+                assertFalse(evaluation.contains("tracks"));
+                assertEquals(expectedAblation, ablation);
+                assertEquals(expectedAblation, new ArrayList<String>(
+                        TrackingReportSupport.readAblation(tracks).keySet()));
+                assertEquals(Arrays.asList(
+                        "Baseline (L0)", "Baseline (L0)",
+                        "Baseline (L0)", "Baseline (L0)",
+                        "Tracking stage (L1)", "Tracking stage (L1)",
+                        "Tracking stage (L1)", "Tracking stage (L1)",
+                        "Tracking stage (L1)", "Full pipeline (L2)",
+                        "Full pipeline (L2)", "Full pipeline (L2)",
+                        "Full pipeline (L2)", "Full pipeline (L2)",
+                        "Total delta", "Total delta"),
+                        metricSheetColumn(workbook, "Ablation", 0));
+                assertTrue(ablation.toString(),
+                        ablation.contains("gt_particles_l0"));
+                assertFalse(ablation.contains("gt_particles"));
+
+                List<String> csvLines = Files.readAllLines(
+                        tracks, StandardCharsets.UTF_8);
+                assertTrue(csvLines.contains("# section=evaluation"));
+                assertFalse(csvLines.contains("# section=metrics"));
+                assertTrue(csvLines.contains(
+                        "# evaluation.ground_truth_available=1.000000"));
+                assertTrue(containsLineStarting(csvLines,
+                        "# evaluation.gt_particles_visible="));
+                assertTrue(containsLineStarting(csvLines,
+                        "# evaluation.gt_particles_matched="));
+                assertTrue(containsLineStarting(csvLines,
+                        "# evaluation.gt_particles_fragmented="));
+                assertTrue(containsLineStarting(csvLines,
+                        "# evaluation.gt_frames_covered="));
+                assertTrue(containsLineStarting(csvLines,
+                        "# evaluation.gt_frames_visible="));
+                assertTrue(containsLineStarting(csvLines,
+                        "# evaluation.matched_track_points="));
+                assertTrue(csvLines.contains("# section=ablation"));
+                assertTrue(containsLineStarting(csvLines,
+                        "# ablation.gt_particles_l0="));
             }
         } finally {
             Files.deleteIfExists(report);
@@ -258,7 +375,26 @@ public class ServiceCsvTest {
             assertNotNull(metadata);
             assertTrue("metadata: " + metadata,
                     metadata.contains("section=evaluation"));
-            assertFalse(EvaluationHeaderSupport.readEvaluation(metadata).isEmpty());
+            assertTrue("metadata: " + metadata, metadata.contains(
+                    "evaluation.ground_truth_available=1.000000"));
+            List<String> expectedEvaluation = Arrays.asList(
+                    "ground_truth_available",
+                    "gt_visible_points",
+                    "peak_retention",
+                    "mean_peak_shift_px",
+                    "noise_reduction_factor",
+                    "snr_gain",
+                    "frames_evaluated",
+                    "matched_peaks",
+                    "signal_before",
+                    "signal_after",
+                    "background_noise_before",
+                    "background_noise_after",
+                    "estimated_snr_before",
+                    "estimated_snr_after");
+            assertEquals(expectedEvaluation, new ArrayList<String>(
+                    EvaluationHeaderSupport.readEvaluation(metadata)
+                            .keySet()));
             assertFalse(Files.exists(dir.resolve("cell_stack-evaluation.csv")));
 
             XlsxReportExporter.exportDenoise(result.outputPath, report);
@@ -267,7 +403,21 @@ public class ServiceCsvTest {
                 assertEquals(3, workbook.getNumberOfSheets());
                 assertNotNull(workbook.getSheet("Readme"));
                 assertNotNull(workbook.getSheet("Denoise"));
-                assertNotNull(workbook.getSheet("Evaluation"));
+                assertGroupedSheetHeader(workbook, "Evaluation");
+                assertEquals("Ground truth",
+                        workbook.getSheet("Evaluation").getRow(1)
+                                .getCell(0).getStringCellValue());
+                assertEquals("ground_truth_available",
+                        workbook.getSheet("Evaluation").getRow(1)
+                                .getCell(1).getStringCellValue());
+                assertEquals(expectedEvaluation,
+                        evaluationMetricKeys(workbook));
+                assertEquals(Arrays.asList(
+                        "Ground truth", "Ground truth",
+                        "Evaluation", "Evaluation", "Evaluation", "Evaluation",
+                        "Supporting", "Supporting", "Supporting", "Supporting",
+                        "Supporting", "Supporting", "Supporting", "Supporting"),
+                        evaluationGroups(workbook));
             }
         } finally {
             Files.deleteIfExists(report);
@@ -293,7 +443,26 @@ public class ServiceCsvTest {
             List<String> lines = Files.readAllLines(
                     output, StandardCharsets.UTF_8);
             assertTrue(lines.contains("# section=evaluation"));
-            assertFalse(EvaluationHeaderSupport.readEvaluation(output).isEmpty());
+            assertTrue(lines.contains(
+                    "# evaluation.ground_truth_available=1.000000"));
+            List<String> expectedEvaluation = Arrays.asList(
+                    "ground_truth_available",
+                    "gt_visible_points",
+                    "brightness_q1",
+                    "brightness_q2",
+                    "brightness_q3",
+                    "precision",
+                    "recall",
+                    "f1",
+                    "mean_localization_error_px",
+                    "mean_sigma_error_px",
+                    "miss_rate_q4",
+                    "true_positives",
+                    "false_positives",
+                    "false_negatives",
+                    "detected_points");
+            assertEquals(expectedEvaluation, new ArrayList<String>(
+                    EvaluationHeaderSupport.readEvaluation(output).keySet()));
             assertFalse(Files.exists(dir.resolve("cell_stack-evaluation.csv")));
 
             XlsxReportExporter.exportDetection(result.csvPath, report);
@@ -302,7 +471,22 @@ public class ServiceCsvTest {
                 assertEquals(3, workbook.getNumberOfSheets());
                 assertNotNull(workbook.getSheet("Readme"));
                 assertNotNull(workbook.getSheet("Detection"));
-                assertNotNull(workbook.getSheet("Evaluation"));
+                assertGroupedSheetHeader(workbook, "Evaluation");
+                assertEquals("Ground truth",
+                        workbook.getSheet("Evaluation").getRow(1)
+                                .getCell(0).getStringCellValue());
+                assertEquals("ground_truth_available",
+                        workbook.getSheet("Evaluation").getRow(1)
+                                .getCell(1).getStringCellValue());
+                assertEquals(expectedEvaluation,
+                        evaluationMetricKeys(workbook));
+                assertEquals(Arrays.asList(
+                        "Ground truth", "Ground truth", "Ground truth",
+                        "Ground truth", "Ground truth",
+                        "Evaluation", "Evaluation", "Evaluation",
+                        "Evaluation", "Evaluation", "Evaluation",
+                        "Supporting", "Supporting", "Supporting", "Supporting"),
+                        evaluationGroups(workbook));
             }
         } finally {
             Files.deleteIfExists(report);
@@ -379,6 +563,40 @@ public class ServiceCsvTest {
             Files.deleteIfExists(dir.resolve("cell_stack-detection.csv"));
             Files.deleteIfExists(dir);
         }
+    }
+
+    private static void assertGroupedSheetHeader(Workbook workbook,
+                                                 String sheetName) {
+        Sheet sheet = workbook.getSheet(sheetName);
+        assertNotNull(sheetName, sheet);
+        Row header = sheet.getRow(0);
+        assertEquals("Group", header.getCell(0).getStringCellValue());
+        assertEquals("Metric", header.getCell(1).getStringCellValue());
+        assertEquals("Value", header.getCell(2).getStringCellValue());
+    }
+
+    private static List<String> evaluationMetricKeys(Workbook workbook) {
+        return metricSheetColumn(workbook, "Evaluation", 1);
+    }
+
+    private static List<String> evaluationGroups(Workbook workbook) {
+        return metricSheetColumn(workbook, "Evaluation", 0);
+    }
+
+    private static List<String> metricSheetColumn(Workbook workbook,
+                                                  String sheetName,
+                                                  int column) {
+        Sheet sheet = workbook.getSheet(sheetName);
+        assertNotNull(sheetName, sheet);
+        List<String> keys = new ArrayList<String>();
+        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            Row row = sheet.getRow(i);
+            if (row == null || row.getCell(column) == null) {
+                continue;
+            }
+            keys.add(row.getCell(column).getStringCellValue());
+        }
+        return keys;
     }
 
     private static boolean containsLineStarting(List<String> lines,

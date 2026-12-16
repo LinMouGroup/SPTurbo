@@ -4,6 +4,8 @@ import com.spturbo.api.SptLogger;
 import com.spturbo.api.TrackingConfig;
 import com.spturbo.api.TrackingResult;
 import com.spturbo.api.WorkingSet;
+import com.spturbo.model.GroundTruth;
+import com.spturbo.model.GroundTruthCsv;
 import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.Track;
 import com.spturbo.model.TrackingAutoEstimator;
@@ -340,12 +342,35 @@ public class TrackingPanel extends JPanel {
             logger.log("ERROR: Show Tracks: Select a spots CSV first.");
             return;
         }
+        double parsedRadius = TrackingConfig.defaults().maxDisplacement;
+        try {
+            double value = Double.parseDouble(
+                    maxDisplacementField.getText().trim());
+            if (value > 0.0) {
+                parsedRadius = value;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        final double matchRadius = parsedRadius;
+
         String module = auto ? "Tracking overlay" : "Show Tracks";
         TaskRunner.run(this, button, logger, module,
                 () -> {
                     try {
+                        Path truthPath = workingSet.groundTruth();
+                        if (truthPath == null
+                                || !Files.isRegularFile(truthPath)) {
+                            String base =
+                                    SimulationOutputPaths.sourceBaseForTrackingInput(csv);
+                            truthPath = csv.toAbsolutePath().getParent()
+                                    .resolve(SimulationOutputPaths.truthCsvName(base));
+                        }
+                        GroundTruth truth = Files.isRegularFile(truthPath)
+                                ? GroundTruthCsv.read(truthPath) : null;
                         return new OverlayAttempt(
-                                buildTrackOverlayData(csv), null);
+                                buildTrackOverlayData(
+                                        csv, truth, matchRadius),
+                                null);
                     } catch (Exception ex) {
                         if (auto) {
                             return new OverlayAttempt(null, ex);
@@ -362,7 +387,8 @@ public class TrackingPanel extends JPanel {
                     OverlayData data = attempt.data;
                     ImagePlus display = data.image.duplicate();
                     display.setTitle(data.image.getTitle() + " Tracked");
-                    RoiEnabler.addTrackOverlay(display, data.tracks);
+                    RoiEnabler.addTrackOverlay(display, data.tracks,
+                            data.truth, data.matchRadius);
                     display.show();
                     logger.log((auto ? "Tracking overlay shown: "
                                     : "Tracking overlay: ")
@@ -372,7 +398,8 @@ public class TrackingPanel extends JPanel {
                 });
     }
 
-    private static OverlayData buildTrackOverlayData(Path csv)
+    private static OverlayData buildTrackOverlayData(
+            Path csv, GroundTruth truth, double matchRadius)
             throws IOException {
         Path dir = csv.toAbsolutePath().getParent();
         String base = SimulationOutputPaths.sourceBaseForTrackingInput(csv);
@@ -391,7 +418,8 @@ public class TrackingPanel extends JPanel {
             }
             ImagePlus image = new Opener().openImage(tiff.toString());
             if (image != null) {
-                return new OverlayData(tracks, image, tiff, tracksPath);
+                return new OverlayData(tracks, image, tiff, tracksPath,
+                        truth, matchRadius);
             }
         }
         throw new IOException("No denoised or raw TIFF found beside " + csv);
@@ -412,13 +440,18 @@ public class TrackingPanel extends JPanel {
         final ImagePlus image;
         final Path tiffPath;
         final Path tracksPath;
+        final GroundTruth truth;
+        final double matchRadius;
 
         OverlayData(List<Track> tracks, ImagePlus image,
-                    Path tiffPath, Path tracksPath) {
+                    Path tiffPath, Path tracksPath,
+                    GroundTruth truth, double matchRadius) {
             this.tracks = tracks;
             this.image = image;
             this.tiffPath = tiffPath;
             this.tracksPath = tracksPath;
+            this.truth = truth;
+            this.matchRadius = matchRadius;
         }
     }
 

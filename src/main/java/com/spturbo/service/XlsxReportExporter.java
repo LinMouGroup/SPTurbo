@@ -4,8 +4,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -33,7 +37,7 @@ public final class XlsxReportExporter {
     private XlsxReportExporter() {
     }
 
-    /** Tracking 报告：Readme / Tracks / Metrics / Evaluation / Ablation。 */
+    /** Tracking 报告：Readme / Tracks / Evaluation / Ablation。 */
     public static Path exportTracking(Path tracksCsv, Path output)
             throws IOException {
         requireFile(tracksCsv, "Tracks CSV");
@@ -44,11 +48,9 @@ public final class XlsxReportExporter {
         try (Workbook workbook = new XSSFWorkbook()) {
             writeReadme(workbook, tracksCsv, params);
             writeTracks(workbook, tracks);
-            writeMetrics(workbook, "Metrics",
-                    TrackingReportSupport.readMetrics(tracksCsv));
-            writeMetrics(workbook, "Evaluation",
+            writeEvaluation(workbook, "Evaluation",
                     EvaluationHeaderSupport.readEvaluation(tracksCsv));
-            writeMetrics(workbook, "Ablation",
+            writeAblation(workbook,
                     TrackingReportSupport.readAblation(tracksCsv));
             write(workbook, output);
         }
@@ -67,7 +69,7 @@ public final class XlsxReportExporter {
         try (Workbook workbook = new XSSFWorkbook()) {
             writeReadme(workbook, detectionCsv, params);
             writeDetection(workbook, spots);
-            writeMetrics(workbook, "Evaluation",
+            writeEvaluation(workbook, "Evaluation",
                     EvaluationHeaderSupport.readEvaluation(detectionCsv));
             write(workbook, output);
         }
@@ -89,7 +91,7 @@ public final class XlsxReportExporter {
         try (Workbook workbook = new XSSFWorkbook()) {
             writeReadme(workbook, denoisedTiff, params);
             writeDenoise(workbook, image);
-            writeMetrics(workbook, "Evaluation",
+            writeEvaluation(workbook, "Evaluation",
                     EvaluationHeaderSupport.readEvaluation(metadata));
             write(workbook, output);
         }
@@ -192,17 +194,136 @@ public final class XlsxReportExporter {
         finishTable(sheet, 2);
     }
 
-    private static void writeMetrics(Workbook workbook, String name,
-                                     Map<String, Double> metrics) {
+    private static final String GROUP_GROUND_TRUTH = "Ground truth";
+    private static final String GROUP_EVALUATION = "Evaluation";
+    private static final String GROUP_SUPPORTING = "Supporting";
+    private static final String GROUP_ABLATION_BASELINE = "Baseline (L0)";
+    private static final String GROUP_ABLATION_TRACKING = "Tracking stage (L1)";
+    private static final String GROUP_ABLATION_FULL = "Full pipeline (L2)";
+    private static final String GROUP_ABLATION_TOTAL = "Total delta";
+    private static final String GROUP_ABLATION_OTHER = "Other";
+    private static final Set<String> EVALUATION_METRICS =
+            new HashSet<String>(Arrays.asList(
+                    "completeness", "purity", "mean_rmse_px",
+                    "identity_switch_rate", "identity_switches",
+                    "track_fragmentations", "matched_tracks",
+                    "matched_track_points", "unmatched_tracks",
+                    "precision", "recall", "f1",
+                    "mean_localization_error_px", "mean_sigma_error_px",
+                    "peak_retention", "mean_peak_shift_px",
+                    "noise_reduction_factor", "snr_gain"));
+
+    private static void writeEvaluation(Workbook workbook, String name,
+                                        Map<String, Double> metrics) {
         Sheet sheet = workbook.createSheet(name);
-        writeHeader(sheet, new String[]{"Metric", "Value"});
-        int index = 1;
+        writeHeader(sheet, new String[]{"Group", "Metric", "Value"});
+        List<Map.Entry<String, Double>> groundTruth =
+                new ArrayList<Map.Entry<String, Double>>();
+        List<Map.Entry<String, Double>> evaluation =
+                new ArrayList<Map.Entry<String, Double>>();
+        List<Map.Entry<String, Double>> supporting =
+                new ArrayList<Map.Entry<String, Double>>();
         for (Map.Entry<String, Double> entry : metrics.entrySet()) {
-            Row row = sheet.createRow(index++);
-            row.createCell(0).setCellValue(entry.getKey());
-            row.createCell(1).setCellValue(entry.getValue().doubleValue());
+            String group = evaluationGroup(entry.getKey());
+            if (GROUP_GROUND_TRUTH.equals(group)) {
+                groundTruth.add(entry);
+            } else if (GROUP_EVALUATION.equals(group)) {
+                evaluation.add(entry);
+            } else {
+                supporting.add(entry);
+            }
         }
-        finishTable(sheet, 2);
+        int index = writeEvaluationGroup(sheet, 1, GROUP_GROUND_TRUTH,
+                groundTruth);
+        index = writeEvaluationGroup(sheet, index, GROUP_EVALUATION,
+                evaluation);
+        writeEvaluationGroup(sheet, index, GROUP_SUPPORTING, supporting);
+        finishTable(sheet, 3);
+    }
+
+    private static String evaluationGroup(String metric) {
+        if ("ground_truth_available".equals(metric)
+                || metric.startsWith("gt_")
+                || metric.startsWith("brightness_q")) {
+            return GROUP_GROUND_TRUTH;
+        }
+        if (EVALUATION_METRICS.contains(metric)
+                || metric.startsWith("miss_rate_")) {
+            return GROUP_EVALUATION;
+        }
+        return GROUP_SUPPORTING;
+    }
+
+    private static int writeEvaluationGroup(
+            Sheet sheet, int index, String group,
+            List<Map.Entry<String, Double>> entries) {
+        for (Map.Entry<String, Double> entry : entries) {
+            Row row = sheet.createRow(index++);
+            row.createCell(0).setCellValue(group);
+            row.createCell(1).setCellValue(entry.getKey());
+            row.createCell(2).setCellValue(entry.getValue().doubleValue());
+        }
+        return index;
+    }
+
+    private static void writeAblation(Workbook workbook,
+                                      Map<String, Double> metrics) {
+        Sheet sheet = workbook.createSheet("Ablation");
+        writeHeader(sheet, new String[]{"Group", "Metric", "Value"});
+        List<Map.Entry<String, Double>> baseline =
+                new ArrayList<Map.Entry<String, Double>>();
+        List<Map.Entry<String, Double>> tracking =
+                new ArrayList<Map.Entry<String, Double>>();
+        List<Map.Entry<String, Double>> full =
+                new ArrayList<Map.Entry<String, Double>>();
+        List<Map.Entry<String, Double>> total =
+                new ArrayList<Map.Entry<String, Double>>();
+        List<Map.Entry<String, Double>> other =
+                new ArrayList<Map.Entry<String, Double>>();
+        for (Map.Entry<String, Double> entry : metrics.entrySet()) {
+            String group = ablationGroup(entry.getKey());
+            if (GROUP_ABLATION_BASELINE.equals(group)) {
+                baseline.add(entry);
+            } else if (GROUP_ABLATION_TRACKING.equals(group)) {
+                tracking.add(entry);
+            } else if (GROUP_ABLATION_FULL.equals(group)) {
+                full.add(entry);
+            } else if (GROUP_ABLATION_TOTAL.equals(group)) {
+                total.add(entry);
+            } else {
+                other.add(entry);
+            }
+        }
+        int index = writeEvaluationGroup(sheet, 1,
+                GROUP_ABLATION_BASELINE, baseline);
+        index = writeEvaluationGroup(sheet, index,
+                GROUP_ABLATION_TRACKING, tracking);
+        index = writeEvaluationGroup(sheet, index,
+                GROUP_ABLATION_FULL, full);
+        index = writeEvaluationGroup(sheet, index,
+                GROUP_ABLATION_TOTAL, total);
+        writeEvaluationGroup(sheet, index, GROUP_ABLATION_OTHER, other);
+        finishTable(sheet, 3);
+    }
+
+    private static String ablationGroup(String metric) {
+        if ("gt_particles_l0".equals(metric)
+                || "perfect_detection_points".equals(metric)
+                || metric.startsWith("l0_")) {
+            return GROUP_ABLATION_BASELINE;
+        }
+        if (metric.startsWith("l1_")
+                || metric.endsWith("_from_tracking")) {
+            return GROUP_ABLATION_TRACKING;
+        }
+        if (metric.startsWith("l2_")
+                || metric.endsWith("_from_detection")) {
+            return GROUP_ABLATION_FULL;
+        }
+        if (metric.endsWith("_total")) {
+            return GROUP_ABLATION_TOTAL;
+        }
+        return GROUP_ABLATION_OTHER;
     }
 
     private static void writeHeader(Sheet sheet, String[] headers) {

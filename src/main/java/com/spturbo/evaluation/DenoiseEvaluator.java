@@ -114,20 +114,20 @@ public final class DenoiseEvaluator {
 
         return EvaluationResult.builder("Denoise")
                 .groundTruthAvailable(true)
-                .metric("frames_evaluated", frames)
                 .metric("gt_visible_points", shiftCount)
-                .metric("matched_peaks", peakCount)
-                .metric("mean_peak_shift_px", meanShiftPx)
                 .metric("peak_retention", peakRetention)
+                .metric("mean_peak_shift_px", meanShiftPx)
+                .metric("noise_reduction_factor", noiseReduction)
+                .metric("snr_gain", snrBefore == 0.0
+                        ? 0.0 : snrAfter / snrBefore)
+                .metric("frames_evaluated", frames)
+                .metric("matched_peaks", peakCount)
                 .metric("signal_before", meanSignalBefore)
                 .metric("signal_after", meanSignalAfter)
                 .metric("background_noise_before", meanNoiseBefore)
                 .metric("background_noise_after", meanNoiseAfter)
-                .metric("noise_reduction_factor", noiseReduction)
                 .metric("estimated_snr_before", snrBefore)
                 .metric("estimated_snr_after", snrAfter)
-                .metric("snr_gain", snrBefore == 0.0
-                        ? 0.0 : snrAfter / snrBefore)
                 .summary(String.format(Locale.US,
                         "Denoise: peak retention=%.3f shift=%.3f px "
                         + "noise x%.2f SNR %.2f→%.2f",

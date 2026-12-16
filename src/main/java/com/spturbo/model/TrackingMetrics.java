@@ -34,13 +34,18 @@ public final class TrackingMetrics {
     public final double meanRmsePx;
     public final double completeness;
     public final double purity;
+    public final int coveredFrames;
+    public final int totalGtFrames;
+    public final int matchedTrackPoints;
 
     private TrackingMetrics(boolean groundTruthAvailable,
                             int totalSpots, int acceptedTracks,
                             int filteredTracks, double meanTrackLength,
                             int gtParticles, int matchedTracks,
                             int unmatchedTracks, double meanRmsePx,
-                            double completeness, double purity) {
+                            double completeness, double purity,
+                            int coveredFrames, int totalGtFrames,
+                            int matchedTrackPoints) {
         this.groundTruthAvailable = groundTruthAvailable;
         this.totalSpots = totalSpots;
         this.acceptedTracks = acceptedTracks;
@@ -52,6 +57,9 @@ public final class TrackingMetrics {
         this.meanRmsePx = meanRmsePx;
         this.completeness = completeness;
         this.purity = purity;
+        this.coveredFrames = coveredFrames;
+        this.totalGtFrames = totalGtFrames;
+        this.matchedTrackPoints = matchedTrackPoints;
     }
 
     public static TrackingMetrics basic(TrackingProcessor.Result result) {
@@ -60,7 +68,7 @@ public final class TrackingMetrics {
                 : result.tracks.stream().mapToInt(Track::size).average().orElse(0.0);
         return new TrackingMetrics(false, result.totalSpots,
                 result.tracks.size(), result.filteredTracks,
-                meanLength, 0, 0, 0, 0.0, 0.0, 0.0);
+                meanLength, 0, 0, 0, 0.0, 0.0, 0.0, 0, 0, 0);
     }
 
     /**
@@ -182,7 +190,8 @@ public final class TrackingMetrics {
                 basic.filteredTracks, basic.meanTrackLength,
                 visibleTruth.size(),
                 matched, result.tracks.size() - matched, meanRmse,
-                completeness, purity);
+                completeness, purity, coveredFrames, totalGtFrames,
+                pointsInMatchedTracks);
     }
 
     private static final class Candidate {

@@ -167,27 +167,27 @@ public final class DetectionEvaluator {
         EvaluationResult.Builder builder = EvaluationResult.builder("Detection")
                 .groundTruthAvailable(true)
                 .metric("gt_visible_points", totalVisible)
-                .metric("detected_points", spots.size())
-                .metric("true_positives", tp)
-                .metric("false_positives", fp)
-                .metric("false_negatives", fn)
+                .metric("brightness_q1", brightness[0])
+                .metric("brightness_q2", brightness[1])
+                .metric("brightness_q3", brightness[2])
                 .metric("precision", precision)
                 .metric("recall", recall)
                 .metric("f1", f1)
                 .metric("mean_localization_error_px", meanLocError)
-                .metric("mean_sigma_error_px", meanSigmaError)
-                .metric("brightness_q1", brightness[0])
-                .metric("brightness_q2", brightness[1])
-                .metric("brightness_q3", brightness[2])
-                .summary(String.format(Locale.US,
-                        "Detection: precision=%.3f recall=%.3f F1=%.3f",
-                        precision, recall, f1));
+                .metric("mean_sigma_error_px", meanSigmaError);
         for (Map.Entry<String, int[]> e : brightnessBuckets.entrySet()) {
             int[] counts = e.getValue();
             double missed = counts[0] == 0 ? 0.0
                     : (counts[0] - counts[1]) / (double) counts[0];
             builder.metric("miss_rate_" + e.getKey(), missed);
         }
+        builder.metric("true_positives", tp)
+                .metric("false_positives", fp)
+                .metric("false_negatives", fn)
+                .metric("detected_points", spots.size())
+                .summary(String.format(Locale.US,
+                        "Detection: precision=%.3f recall=%.3f F1=%.3f",
+                        precision, recall, f1));
         return builder.build();
     }
 

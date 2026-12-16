@@ -79,20 +79,20 @@ public final class TrackingService {
         Path truthPath = dir.resolve(SimulationOutputPaths.truthCsvName(base));
         TrackingMetrics metrics = TrackingMetrics.evaluate(result, truthPath);
 
-        EvaluationResult evaluation = null;
+        EvaluationResult identity = null;
         EvaluationResult ablation = null;
         Path effectiveTruth = groundTruthCsv != null
                 && Files.isRegularFile(groundTruthCsv)
                 ? groundTruthCsv : truthPath;
         if (Files.isRegularFile(effectiveTruth)) {
             GroundTruth truth = GroundTruthCsv.read(effectiveTruth);
-            EvaluationResult trackingBase = TrackingEvaluator.evaluate(
+            identity = TrackingEvaluator.evaluate(
                     result, truth, config.maxDisplacement);
-            evaluation = TrackingEvaluator.withLegacyMetrics(
-                    trackingBase, metrics);
             ablation = ErrorAttribution.evaluate(
                     truth, result, config, config.maxDisplacement);
-
+        }
+        EvaluationResult evaluation = TrackingEvaluator.unify(metrics, identity);
+        if (identity != null) {
             for (String line : evaluation.summaryLines) {
                 log.log("Tracking evaluation: " + line);
             }
@@ -112,7 +112,7 @@ public final class TrackingService {
                 "max_gap_frames=" + config.maxGap,
                 "min_track_length=" + config.minTrackLength));
         comments.addAll(TrackingReportSupport.buildComments(
-                metrics, evaluation, ablation));
+                evaluation, ablation));
         TrackingCsv.writeTracks(tracksPath, result.tracks, comments);
 
         String summary = "Tracking finished: " + result.tracks.size()

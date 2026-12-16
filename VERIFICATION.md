@@ -38,6 +38,7 @@
    - Tracking 必须把同一粒子在相邻帧连成一条轨迹；Hungarian/LAP 在简单冲突场景中必须优于贪心 NN；代价矩阵必须正确处理活跃轨迹数与当前帧点数不等的情况（轨迹哑列从 `s` 开始、点哑行从 `t` 开始），并覆盖 `t > s` 与 `t < s` 两种场景；
    - max displacement 必须阻止超距离连接；max gap 只允许跨越指定数量的缺失帧（`maxGap=1` 跨 1 个缺失帧）；
    - 低于 min track length 的短轨迹必须被过滤，输出 track id 必须从 1 连续编号；
+   - `track_rejection_rate = filtered_tracks / (filtered_tracks + accepted_tracks)` 衡量被长度阈值滤掉的候选轨迹比例，方向与"越高越好"的指标相反：**滤掉越少越好**，颜色分级必须为 `Direction.LOWER`（good ≤ 0.15、warn ≤ 0.40，超过为 BAD），不得复用越高越好的百分比默认；
    - 若输入 base 含 SPTurbo run ID 且同目录存在 `sim_<runId>_groundtruth.csv`，或非 run 数据存在 `<base>-groundtruth.csv`，指标评估必须能匹配真值粒子并输出 RMSE / completeness / purity；
    - 非法参数（无方法、非正半径 / sigma、null 输入、非法 sigma 范围、非正 max displacement、负 max gap）必须抛出 `IllegalArgumentException`；
    - `com.spturbo.api` 的 Config builder 必须在构建时拒绝非法参数，Service 不得重复散落校验；
@@ -71,11 +72,11 @@
   - 高斯拟合使用 2D 对称模型，坐标单位为像素、frame 从 1 开始；NMS 半径是去重的工具参数，不是定位精度；
   - 定量拟合应在原始图或轻度背景扣除图上进行，不得在强去噪图上拟合；
   - Tracking 输入必须由面板内的 `Select CSV...` 按钮显式选择 detection CSV（source-centric 命名为 `<base>-detection.csv`），不得依赖 ImageJ 当前活动图像；
-  - Denoise / Detection / Tracking 均只保留一个主结果：Denoise 评估写入 TIFF `Info` metadata，Detection / Tracking 评估写入 CSV `#` 注释头，不得再生成 `-evaluation.csv` / `-metrics.csv` / `-ablation.csv`；`Open XLSX Report` 按需导出并打开，不自动落盘；
+  - Denoise / Detection / Tracking 统一使用 `Evaluation` 作为评估 section 与 XLSX sheet，并在评估 section 中写入 `evaluation.ground_truth_available`；三模块的 `Evaluation` sheet 必须使用 `Group | Metric | Value` 三列，并按 `Ground truth → Evaluation → Supporting` 分组排序（CSV / metadata 的指标写入顺序与之一致）；Tracking 的 `Ablation` sheet 同样使用 `Group | Metric | Value` 三列，并按 `Baseline (L0) → Tracking stage (L1) → Full pipeline (L2) → Total delta` 分组排序（CSV ablation 顺序与之一致）；Denoise 评估写入 TIFF `Info` metadata，Detection / Tracking 评估写入 CSV `#` 注释头（Tracking 另保留独立 `ablation` section），不得再生成 `-evaluation.csv` / `-metrics.csv` / `-ablation.csv`；`Open XLSX Report` 按需导出并打开，不自动落盘；
   - Tracking 也接受显式选择的 ground truth CSV（`<base>-groundtruth.csv`）作为 **perfect-detection ablation** 输入：`TrackingCsv.readSpots()` 把 `obs_x_px/obs_y_px` 映射为 `x_px/y_px`，只保留 `visible=1` 的观测，sigma 取 `psf_sigma_px`，method 标记为 `GroundTruth`；此输入只能用于消融/诊断，不得当作真实检测性能，也不得改变 Tracking V1 linker 范围；输出命名按 source-centric 统一反推原始数据源 base（`L1_moderate-groundtruth.csv` → `L1_moderate-tracks.csv`，`sim_<runId>_groundtruth.csv` → `sim_<runId>_data-*`），从而让自动真值查找找到同目录的 GT 文件；
-  - Tracking 只写出一个 `<base>-tracks.csv`：metrics / evaluation / ablation 必须以 `section=<name>` 与 `<name>.<metric>=<value>` 的 `#` 注释头嵌入，不得再生成 `-metrics.csv` / `-evaluation.csv` / `-ablation.csv`；`TrackingCsv.readTracks()` 必须继续跳过注释头，XLSX 报告由 `Open XLSX Report` 按需导出，不自动落盘；
+  - Tracking 只写出一个 `<base>-tracks.csv`：evaluation / ablation 必须以 `section=evaluation` / `section=ablation` 与 `<section>.<metric>=<value>` 的 `#` 注释头嵌入；Evaluation 合并 V1 与 identity 指标并只使用 canonical 唯一 key（`gt_particles_visible`、`gt_particles_matched`、`gt_particles_fragmented`、`gt_frames_covered`、`gt_frames_visible`、`matched_track_points`，无 `tracks` 别名），Ablation 使用 `gt_particles_l0`；不再存在 `metrics` section 或 `Metrics` XLSX sheet，不得生成 `-metrics.csv` / `-evaluation.csv` / `-ablation.csv`；`TrackingCsv.readTracks()` 必须继续跳过注释头，XLSX 报告由 `Open XLSX Report` 按需导出，不自动落盘；
   - 三个面板的 `Open XLSX Report` 必须由 `XlsxReportOpener` 统一实现：报告缺失、为空或旧于源结果文件时先在 `TaskRunner` 后台重建，再用系统默认程序打开；日志始终记录报告路径，打开失败只写 `WARNING: <模块>: ...`，不得改变导出成功状态；
-  - 三个面板的 `View Report Charts` 必须由 `ReportChartData` + `ReportChartsDialog` 统一实现，从与 XLSX 报告相同的权威来源读取指标；图表只显示真实存在的指标，无真值或没有好坏阈值的项分别显示 `n/a` / `Info`，不得伪造判定；颜色分级限定为 `Good / Warn / Bad / Info / Unavailable`，其中 L0/L1 工程边界只是回归参考，图表左下固定小字必须提示 `* Color bands are regression guides; final judgment requires human review.`；
+  - 三个面板的 `View Report Charts` 必须由 `ReportChartData` + `ReportChartsDialog` 统一实现，从与 XLSX 报告相同的权威来源读取指标；图表只显示真实存在的指标，无真值或没有好坏阈值的项分别显示 `n/a` / `Info`，不得伪造判定；颜色分级限定为 `Good / Warn / Bad / Info / Unavailable`，其中 L0/L1 工程边界只是回归参考，图表左下固定小字必须提示 `* Color bands are regression guides; final judgment requires human review.`；图表标题统一使用 `Key evaluation metrics` / `Supporting evaluation metrics`，Tracking 另有 `Ground truth` 与 `Ablation: error attribution`；条形图使用各自独立尺度，底部固定小字提示 `* Each bar uses its own range; bar lengths are not directly comparable across metrics.`，并包含 GT 粒子、身份切换/断裂、平均轨迹长度及 Ablation total delta；
   - Tracking V1 只允许 Hungarian/LAP 与 NN 两种 linker，Kalman / HMM 属于后续增强，不得在未验证前静默启用；
   - `maxGap` 表示允许跨越的缺失帧数，不是帧号差；`maxGap=1` 表示可跨过 1 个没有检测的帧；
   - 真值评估使用 `obs_x_px/obs_y_px`，不使用 nm 坐标或 `true_x_nm/true_y_nm`；
@@ -204,7 +205,9 @@
 - 用户提出问题时，AI **先回答问题或给出专业判断**，不得借机直接改代码、文档或配置。
 - 涉及任何改动时，必须先讨论清楚目标、方案、影响与风险；**动手前必须得到用户明确确认**。
 - 用户说“确认”“动手吧”“按方案做”或等价表达才视为确认；只提出需求但尚未确认方案时，AI 只能给出分析与建议。
-- 改动完成后按项目流程验证；SPTurbo 代码改动还必须打包并部署到 ImageJ `plugins` 目录。
+- 改动完成后按项目流程验证；SPTurbo 代码改动还必须打包并部署到 ImageJ `plugins` 目录。部署成功后必须自动启动 ImageJ，并通过固定宏 `C:\Users\hual\ij154-win-java8\ImageJ\macros\SPTurboLaunch.ijm`（形如 `run("SPTurbo", "tab=Tracking");`）打开 SPTurbo 工作台并直接选中目标标签；若 ImageJ 正在运行，先退出再部署，不得重复启动。用户已预先授权：若 ImageJ 未响应正常关闭，AI 可直接强制结束 ImageJ 进程（`Stop-Process -Force`）以完成部署并自动重启，无需再次询问。
+- 启动标签由 AI 根据本次改动文件推断并写入宏的 `tab=` 值；映射表与共享文件回退规则见 `README.md`「启动标签自动推断」。共享 / 跨 tab 文件不单独决定标签，沿用宏中上一次的 `tab=` 值；无法解析时插件保持默认标签，不影响启动。
+- 部署复制新 JAR 后、启动 ImageJ 前，必须自动清理过期版本：仅删除 `C:\Users\hual\ij154-win-java8\ImageJ\plugins\SPTurbo_v*.jar` 中文件名不等于本次部署 JAR 的文件，保留本次 JAR，不碰其他插件或文件；无需询问。
 - 理由：先回答能保证 AI 理解意图，先讨论能暴露设计分歧，先确认能避免 AI 把未确认的解释当成用户指令；这比事后回滚更可靠。
 
 > **仅把约定写进本文件，新开的 AI 对话并不会自动看见并遵守。** 要让约定跨会话生效，必须借助“自动加载”机制：

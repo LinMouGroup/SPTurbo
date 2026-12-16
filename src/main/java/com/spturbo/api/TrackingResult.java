@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Tracking Service 执行结果。
  *
- * <p>Tracking 只写出一个 {@code -tracks.csv}；metrics / evaluation / ablation
+ * <p>Tracking 只写出一个 {@code -tracks.csv}；evaluation / ablation
  * 以 {@code #} 注释头嵌入其中，同时保留在结果对象里供 GUI 显示。</p>
  *
  * @author SPTurbo 开发组

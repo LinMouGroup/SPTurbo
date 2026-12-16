@@ -21,6 +21,8 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 - 用户提问时，AI 先回答问题或给出专业判断，不得借机直接改代码、文档或配置。
 - 涉及改动时，先讨论清楚目标、方案、影响与风险；动手前必须得到用户明确确认。用户说“确认”“动手吧”“按方案做”或等价表达才视为确认；只提出需求但尚未确认方案时，只能给分析与建议。
 - 理由：先回答能保证 AI 理解意图，先讨论能暴露设计分歧，先确认能避免 AI 把未确认的解释当成用户指令。该协议与 `VERIFICATION.md` §8.1 同步生效。
+- 部署流程固定包含“自动启动 ImageJ + SPTurbo”：覆盖 JAR 后必须执行 `Start-Process` 启动 ImageJ 并传入固定宏 `C:\Users\hual\ij154-win-java8\ImageJ\macros\SPTurboLaunch.ijm`（形如 `run("SPTurbo", "tab=Tracking");`，`tab=` 值按本次改动文件推断），详见 `README.md`「构建与部署」与本文 §7；不得只在 `plugins` 目录覆盖 JAR 后结束；启动命令执行成功即完成，不再做进程或窗口确认。若 ImageJ 未响应正常关闭，用户已预先授权 AI 直接强制结束该进程（`Stop-Process -Force`）后继续部署，无需再次询问。
+- 部署时自动清理过期 JAR：覆盖复制后、启动前，仅删除 `plugins\SPTurbo_v*.jar` 中非本次部署的旧版本，保留本次 JAR，不碰其他插件或文件；自动执行，无需询问。
 
 1. `README.md`：目录结构、命名/单位约定、架构、部署流程。**它的第一行强制链式指向 `VERIFICATION.md`**。
 2. `VERIFICATION.md`：规则正文。重点关注 §3 固化领域规则、§4 人工验收、§8 自动加载、§10 Kalman/HMM 边界。
@@ -35,7 +37,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
   `sim_<runId>_data.tif` 和 `sim_<runId>_groundtruth.csv`。同一 seed 必须逐字节复现。
 - **Denoise**：用户用面板内 `Select File...` 显式选 TIFF，输出 `<base>-denoised.tif`；评估写入 TIFF `Info` metadata，`Open XLSX Report` 生成并打开 `<base>-denoise-report.xlsx`，`View Report Charts` 查看图形化报告。
 - **Detection**：显式选输入图像，输出 `<base>-detection.csv`，评估写入 CSV `#` 注释头，成功后自动叠加黄色圆圈，`Show Overlay` 可手动重新显示；`Open XLSX Report` 生成并打开 `<base>-detection-report.xlsx`，`View Report Charts` 查看图形化报告。
-- **Tracking**：显式选 detection CSV，只输出 `<base>-tracks.csv`；metrics / evaluation / ablation 作为 `#` 注释头嵌入，`Open XLSX Report` 按需生成并打开 `<base>-tracking-report.xlsx`，`View Report Charts` 查看含误差归因对比的图形化报告；
+- **Tracking**：显式选 detection CSV，只输出 `<base>-tracks.csv`；evaluation / ablation 作为 `#` 注释头嵌入（evaluation 已合并原 Metrics 与身份连续性指标，ablation 独立）；`Open XLSX Report` 按需生成并打开 `<base>-tracking-report.xlsx`（三模块 `Evaluation` sheet 统一 `Group | Metric | Value` 三列，按 `Ground truth → Evaluation → Supporting` 排序；Tracking 的 `Ablation` sheet 同样三列，按 `Baseline (L0) → Tracking stage (L1) → Full pipeline (L2) → Total delta` 排序），`View Report Charts` 查看含误差归因对比的图形化报告；
   成功后自动从该 CSV 推导轨迹并在 TIFF 副本上叠加彩色尾迹，`Show Tracks` 可手动重新显示。
 - **输入拖放**：Denoise / Detection 的 `Input Image` 与 Tracking 的 `Input CSV` 也支持从文件管理器拖入单个本地文件；它走与 `Select ...` 相同的 `setInput(...)` 路径，Working Set、日志与 GT 消融警告不变，不读取 ImageJ 活动图像。
 - **Working Set** 只显示主结果状态，不再显示 `Evaluation` 行；`Use ... Output` 必须由用户显式点击，插件启动时不读取活动图像；状态变化由事件立即刷新，2 秒定时器仅兜底，无手动 `Refresh` 按钮。
@@ -103,7 +105,12 @@ Phase 0–4 的五阶段计划、讨论过程与 L0–L3 校验结果**已完整
   黄金真值必须逐字节一致，指标相对快照偏差不超过 `1e-4`。
 - 改动 `com.spturbo.*` 后：`mvn test` / `mvn clean package` 必须通过、静态检查 0 error，
   然后确认 ImageJ 未运行，覆盖复制到 `C:\Users\hual\ij154-win-java8\ImageJ\plugins\`，
-  并核对 JAR 大小 / 时间戳 / SHA256 已更新。
+  并核对 JAR 大小 / 时间戳 / SHA256 已更新；最后自动启动 ImageJ 并通过
+  `C:\Users\hual\ij154-win-java8\ImageJ\macros\SPTurboLaunch.ijm` 宏（形如 `run("SPTurbo", "tab=Tracking");`）打开工作台并直接选中目标标签。
+  启动命令执行成功即视为部署完成；AI 不再做进程或窗口确认，以免给用户增加额外审批步骤。
+  若 ImageJ 未响应正常关闭，用户已预先授权 AI 直接强制结束该进程（`Stop-Process -Force`）后继续部署并自动重启，无需再次询问。
+- 启动标签推断：AI 每次部署按本次改动文件路径更新宏的 `tab=` 值；文件→标签映射与共享文件回退规则见 `README.md`「启动标签自动推断」。共享 / 跨 tab 文件不单独决定标签，沿用宏中上一次的 `tab=` 值（当前 `Tracking`）；参数无法解析时插件保持默认标签，不影响启动。
+- 过期 JAR 清理：覆盖复制后、启动前，仅删除 `plugins\SPTurbo_v*.jar` 中非本次部署的旧版本，保留本次 JAR，不动其他插件/文件；自动执行，无需询问。详见 `README.md`「过期 JAR 自动清理」。
 - 更新快照、门槛或基线版本必须在提交/记录中写明理由；不得为了让测试变绿而静默改断言。
 
 ## 8. 让本文真正生效

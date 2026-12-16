@@ -181,7 +181,7 @@ public final class ErrorAttribution {
         EvaluationResult.Builder builder =
                 EvaluationResult.builder("Ablation")
                         .groundTruthAvailable(true)
-                        .metric("gt_particles", l0m.gtParticles)
+                        .metric("gt_particles_l0", l0m.gtParticles)
                         .metric("perfect_detection_points", perfectSpotCount)
                         .metric("l0_fragmentations", l0m.fragmentations)
                         .metric("l0_identity_switches", l0m.identitySwitches)

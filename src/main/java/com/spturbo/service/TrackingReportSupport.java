@@ -13,10 +13,9 @@ import java.util.Locale;
 import java.util.Map;
 
 import com.spturbo.evaluation.EvaluationResult;
-import com.spturbo.model.TrackingMetrics;
 
 /**
- * Tracking 单文件报告头：把 metrics / evaluation / ablation 写成
+ * Tracking 单文件报告头：把 evaluation / ablation 写成
  * {@code -tracks.csv} 顶部的 {@code #} 注释，并提供回读能力。
  *
  * @author SPTurbo 开发组
@@ -24,38 +23,17 @@ import com.spturbo.model.TrackingMetrics;
  */
 public final class TrackingReportSupport {
 
-    public static final String METRICS = "metrics";
-    public static final String EVALUATION = "evaluation";
     public static final String ABLATION = "ablation";
 
     private TrackingReportSupport() {
     }
 
     /** 生成可追加到 tracks CSV 的注释头。 */
-    public static List<String> buildComments(TrackingMetrics metrics,
-                                             EvaluationResult evaluation,
+    public static List<String> buildComments(EvaluationResult evaluation,
                                              EvaluationResult ablation) {
         List<String> comments = new ArrayList<String>();
-        if (metrics == null) {
-            return comments;
-        }
-        comments.add("section=" + METRICS);
-        addValue(comments, METRICS + ".ground_truth_available",
-                metrics.groundTruthAvailable ? 1 : 0);
-        addValue(comments, METRICS + ".total_spots", metrics.totalSpots);
-        addValue(comments, METRICS + ".accepted_tracks", metrics.acceptedTracks);
-        addValue(comments, METRICS + ".filtered_tracks", metrics.filteredTracks);
-        addValue(comments, METRICS + ".mean_track_length",
-                metrics.meanTrackLength);
-        addValue(comments, METRICS + ".gt_particles", metrics.gtParticles);
-        addValue(comments, METRICS + ".matched_tracks", metrics.matchedTracks);
-        addValue(comments, METRICS + ".unmatched_tracks",
-                metrics.unmatchedTracks);
-        addValue(comments, METRICS + ".mean_rmse_px", metrics.meanRmsePx);
-        addValue(comments, METRICS + ".completeness", metrics.completeness);
-        addValue(comments, METRICS + ".purity", metrics.purity);
-        addEvaluation(comments, EVALUATION, evaluation);
-        addEvaluation(comments, ABLATION, ablation);
+        comments.addAll(EvaluationHeaderSupport.comments(evaluation));
+        addSection(comments, ABLATION, ablation);
         return comments;
     }
 
@@ -74,16 +52,6 @@ public final class TrackingReportSupport {
             }
         });
         return Collections.unmodifiableMap(values);
-    }
-
-    public static Map<String, Double> readMetrics(Path tracksCsv)
-            throws IOException {
-        return readSection(tracksCsv, METRICS);
-    }
-
-    public static Map<String, Double> readEvaluation(Path tracksCsv)
-            throws IOException {
-        return readSection(tracksCsv, EVALUATION);
     }
 
     public static Map<String, Double> readAblation(Path tracksCsv)
@@ -118,8 +86,8 @@ public final class TrackingReportSupport {
         return Collections.unmodifiableMap(values);
     }
 
-    private static void addEvaluation(List<String> comments, String section,
-                                      EvaluationResult result) {
+    private static void addSection(List<String> comments, String section,
+                                   EvaluationResult result) {
         if (result == null) {
             return;
         }
@@ -136,8 +104,7 @@ public final class TrackingReportSupport {
     }
 
     private static boolean isMetricComment(String comment) {
-        return comment.startsWith(METRICS + ".")
-                || comment.startsWith(EVALUATION + ".")
+        return comment.startsWith(EvaluationHeaderSupport.SECTION + ".")
                 || comment.startsWith(ABLATION + ".");
     }
 

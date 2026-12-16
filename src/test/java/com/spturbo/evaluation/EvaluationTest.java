@@ -1,6 +1,7 @@
 package com.spturbo.evaluation;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Files;
@@ -13,11 +14,13 @@ import org.junit.Test;
 
 import com.spturbo.api.TrackingConfig;
 import com.spturbo.model.GroundTruth;
+import com.spturbo.model.GroundTruthCsv;
 import com.spturbo.model.MotionModel;
 import com.spturbo.model.SimulationConfig;
 import com.spturbo.model.SimulationEngine;
 import com.spturbo.model.SimulationOutputPaths;
 import com.spturbo.model.SpotDetector.Spot;
+import com.spturbo.model.TrackingMetrics;
 import com.spturbo.model.TrackingProcessor;
 import com.spturbo.model.TrackingProcessor.LinkerMethod;
 import com.spturbo.model.TrackingProcessor.Result;
@@ -99,6 +102,7 @@ public class EvaluationTest {
         assertEquals(2, result.tracks.size());
         assertTrue(evaluation.metric("identity_switches") >= 2.0);
         assertTrue(evaluation.metric("track_fragmentations") >= 2.0);
+        assertEquals(2.0, evaluation.metric("gt_particles_fragmented"), 1e-9);
     }
 
     @Test
@@ -117,6 +121,93 @@ public class EvaluationTest {
         assertEquals(2, result.tracks.size());
         assertTrue(evaluation.metric("track_fragmentations") >= 1.0);
         assertEquals(0.0, evaluation.metric("identity_switches"), 1e-9);
+    }
+
+    @Test
+    public void trackingEvaluatorUnifiesMetricsWithoutAliases() {
+        GroundTruth truth = switchTruth();
+        List<TrackingSpot> spots = Arrays.asList(
+                new TrackingSpot(1, 10, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(1, 30, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(2, 10, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(2, 30, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"));
+        Result result = TrackingProcessor.track(
+                spots, LinkerMethod.HUNGARIAN, 50.0, 0, 1);
+        TrackingMetrics metrics = TrackingMetrics.basic(result);
+        EvaluationResult identity = TrackingEvaluator.evaluate(
+                result, truth, 1.0);
+        EvaluationResult unified = TrackingEvaluator.unify(metrics, identity);
+
+        assertTrue(unified.groundTruthAvailable);
+        assertTrue(unified.metrics.containsKey("total_spots"));
+        assertTrue(unified.metrics.containsKey("accepted_tracks"));
+        assertTrue(unified.metrics.containsKey("mean_track_length"));
+        assertTrue(unified.metrics.containsKey("gt_particles_visible"));
+        assertTrue(unified.metrics.containsKey("gt_particles_matched"));
+        assertTrue(unified.metrics.containsKey("identity_switch_rate"));
+        assertFalse(identity.metrics.containsKey("gt_particles"));
+        assertFalse(identity.metrics.containsKey("tracks"));
+        assertFalse(unified.metrics.containsKey("gt_particles"));
+        assertFalse(unified.metrics.containsKey("tracks"));
+        assertEquals(Arrays.asList(
+                "gt_particles_visible",
+                "gt_particles_matched",
+                "gt_particles_fragmented",
+                "gt_frames_covered",
+                "gt_frames_visible",
+                "completeness",
+                "purity",
+                "mean_rmse_px",
+                "identity_switch_rate",
+                "identity_switches",
+                "track_fragmentations",
+                "matched_tracks",
+                "matched_track_points",
+                "unmatched_tracks",
+                "total_spots",
+                "accepted_tracks",
+                "filtered_tracks",
+                "mean_track_length"),
+                new ArrayList<String>(unified.metrics.keySet()));
+        assertEquals(identity.metric("gt_particles_matched"),
+                unified.metric("gt_particles_matched"), 1e-9);
+        assertEquals(2.0, unified.metric("accepted_tracks"), 0.0);
+        assertEquals(2.0, unified.metric("mean_track_length"), 0.0);
+        assertEquals(identity.metric("identity_switches"),
+                unified.metric("identity_switches"), 1e-9);
+    }
+
+    @Test
+    public void trackingEvaluatorSeparatesVisibleAndMatchedParticles() throws Exception {
+        GroundTruth truth = switchTruth();
+        List<TrackingSpot> spots = Arrays.asList(
+                new TrackingSpot(1, 10, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"),
+                new TrackingSpot(2, 30, 10, 1.5, 1000, 0, 100, 0, 1, "LoG"));
+        Result result = TrackingProcessor.track(
+                spots, LinkerMethod.HUNGARIAN, 50.0, 0, 1);
+        EvaluationResult identity = TrackingEvaluator.evaluate(
+                result, truth, 1.0);
+
+        assertEquals(1.0, identity.metric("gt_particles_matched"), 1e-9);
+
+        Path dir = Files.createTempDirectory("spt-eval");
+        Path csv = dir.resolve("truth.csv");
+        try {
+            GroundTruthCsv.write(csv, truth);
+            TrackingMetrics metrics = TrackingMetrics.evaluate(result, csv);
+            EvaluationResult unified = TrackingEvaluator.unify(metrics, identity);
+
+            assertEquals(2.0, unified.metric("gt_particles_visible"), 1e-9);
+            assertEquals(1.0, unified.metric("gt_particles_matched"), 1e-9);
+            assertEquals(0.0, unified.metric("gt_particles_fragmented"), 1e-9);
+            assertEquals(2.0, unified.metric("gt_frames_covered"), 1e-9);
+            assertEquals(4.0, unified.metric("gt_frames_visible"), 1e-9);
+            assertEquals(2.0, unified.metric("matched_track_points"), 1e-9);
+            assertEquals(0.5, unified.metric("completeness"), 1e-9);
+        } finally {
+            Files.deleteIfExists(csv);
+            Files.deleteIfExists(dir);
+        }
     }
 
     @Test

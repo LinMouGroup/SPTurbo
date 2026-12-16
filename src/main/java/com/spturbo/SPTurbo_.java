@@ -3,7 +3,9 @@ package com.spturbo;
 import javax.swing.JFrame;
 
 import com.spturbo.gui.SPTFrame;
+import com.spturbo.gui.StartupTab;
 
+import ij.Macro;
 import ij.plugin.PlugIn;
 
 /**
@@ -20,22 +22,24 @@ public class SPTurbo_ implements PlugIn {
     /**
      * 独立运行入口，用于在 ImageJ 外部测试。
      *
-     * @param args 命令行参数（未使用）
+     * @param args 命令行参数；首个参数可作为插件参数（例如 {@code tab=Tracking}）
      */
     public static void main(String[] args) {
-        new SPTurbo_().run("");
+        new SPTurbo_().run(args.length > 0 ? args[0] : "");
     }
 
     /**
      * ImageJ 插件入口。
      *
-     * <p>创建并显示 SPTurbo Tabbed 工作台，初始 1100×800，居中显示。</p>
+     * <p>创建并显示 SPTurbo Tabbed 工作台，初始 1100×800，居中显示。
+     * 传入 {@code tab=Tracking} 等参数时，工作台会直接打开对应标签。</p>
      *
-     * @param arg ImageJ 传入的可选参数（未使用）
+     * @param arg 插件注册参数（本插件通常为空）；宏参数由 {@link ij.Macro#getOptions()} 提供
      */
     @Override
     public void run(String arg) {
-        JFrame frame = new SPTFrame();
+        String tabArg = StartupTab.effectiveTabArg(arg, Macro.getOptions());
+        JFrame frame = new SPTFrame(tabArg);
         frame.setTitle("SPTurbo");
         frame.setSize(1100, 800);
         frame.setMinimumSize(new java.awt.Dimension(900, 640));

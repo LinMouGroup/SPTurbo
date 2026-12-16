@@ -29,16 +29,24 @@ public final class TrackingEvaluator {
     private TrackingEvaluator() {
     }
 
-    /** 评估所需的核心指标对，供 ablation 复用。 */
+    /**
+     * 评估所需的核心指标对，供 ablation 复用。
+     *
+     * <p>{@code gtParticles} 只统计至少有一帧在匹配半径内匹配到 track 的
+     * GT 粒子数（即 {@code gt_particles_matched}），未匹配的可见粒子不计入；
+     * 同时作为 {@code identity_switch_rate} 的分母。</p>
+     */
     public static final class IdentityMetrics {
         public final int fragmentations;
+        public final int fragmentedParticles;
         public final int identitySwitches;
         public final int gtParticles;
         public final double switchRate;
 
-        private IdentityMetrics(int fragmentations, int identitySwitches,
-                int gtParticles) {
+        private IdentityMetrics(int fragmentations, int fragmentedParticles,
+                int identitySwitches, int gtParticles) {
             this.fragmentations = fragmentations;
+            this.fragmentedParticles = fragmentedParticles;
             this.identitySwitches = identitySwitches;
             this.gtParticles = gtParticles;
             this.switchRate = gtParticles == 0
@@ -53,6 +61,7 @@ public final class TrackingEvaluator {
                 FrameMatcher.particleTrackMap(truth, result.tracks, matchRadiusPx);
 
         int fragmentations = 0;
+        int fragmentedParticles = 0;
         for (Map<Integer, Integer> frames : mapping.values()) {
             List<Integer> uniqueTracks = new ArrayList<Integer>();
             for (Integer trackId : frames.values()) {
@@ -62,6 +71,9 @@ public final class TrackingEvaluator {
             }
             if (!uniqueTracks.isEmpty()) {
                 fragmentations += uniqueTracks.size() - 1;
+                if (uniqueTracks.size() > 1) {
+                    fragmentedParticles++;
+                }
             }
         }
 
@@ -87,8 +99,15 @@ public final class TrackingEvaluator {
             }
         }
 
-        return new IdentityMetrics(fragmentations, identitySwitches,
-                mapping.size());
+        int matchedParticles = 0;
+        for (Map<Integer, Integer> frames : mapping.values()) {
+            if (!frames.isEmpty()) {
+                matchedParticles++;
+            }
+        }
+
+        return new IdentityMetrics(fragmentations, fragmentedParticles,
+                identitySwitches, matchedParticles);
     }
 
     /** 基于 GT 对象评估 Tracking 结果。 */
@@ -105,13 +124,11 @@ public final class TrackingEvaluator {
 
         return EvaluationResult.builder("Tracking")
                 .groundTruthAvailable(true)
-                .metric("gt_particles", identity.gtParticles)
+                .metric("gt_particles_matched", identity.gtParticles)
+                .metric("gt_particles_fragmented", identity.fragmentedParticles)
                 .metric("identity_switches", identity.identitySwitches)
                 .metric("identity_switch_rate", identity.switchRate)
                 .metric("track_fragmentations", identity.fragmentations)
-                .metric("tracks", result.tracks.size())
-                .metric("total_spots", result.totalSpots)
-                .metric("filtered_tracks", result.filteredTracks)
                 .summary(String.format(Locale.US,
                         "Tracking: %d tracks, %d identity switches, "
                         + "%d fragmentations",
@@ -133,28 +150,53 @@ public final class TrackingEvaluator {
                 matchRadiusPx);
     }
 
-    /** 把 V1 基础指标合并进 Tracking 评估结果。 */
-    public static EvaluationResult withLegacyMetrics(
-            EvaluationResult evaluation, TrackingMetrics legacyMetrics) {
+    /**
+     * 把 Tracking V1 匹配指标与 identity 连续性指标合并为统一的
+     * Evaluation 指标集合；每个指标只保留一个 canonical key。
+     */
+    public static EvaluationResult unify(TrackingMetrics metrics,
+                                         EvaluationResult identity) {
+        if (metrics == null) {
+            throw new IllegalArgumentException("Tracking metrics are required.");
+        }
         EvaluationResult.Builder builder = EvaluationResult.builder("Tracking")
-                .groundTruthAvailable(evaluation.groundTruthAvailable
-                        || legacyMetrics.groundTruthAvailable);
-        for (Map.Entry<String, Double> e : evaluation.metrics.entrySet()) {
-            builder.metric(e.getKey(), e.getValue().doubleValue());
+                .groundTruthAvailable(metrics.groundTruthAvailable
+                        || (identity != null && identity.groundTruthAvailable));
+        builder.metric("gt_particles_visible", metrics.gtParticles);
+        if (identity != null) {
+            builder.metric("gt_particles_matched",
+                    identity.metric("gt_particles_matched"))
+                    .metric("gt_particles_fragmented",
+                            identity.metric("gt_particles_fragmented"));
         }
-        builder.metric("matched_tracks", legacyMetrics.matchedTracks)
-                .metric("unmatched_tracks", legacyMetrics.unmatchedTracks)
-                .metric("mean_rmse_px", legacyMetrics.meanRmsePx)
-                .metric("completeness", legacyMetrics.completeness)
-                .metric("purity", legacyMetrics.purity);
-        for (String line : evaluation.summaryLines) {
-            builder.summary(line);
+        builder.metric("gt_frames_covered", metrics.coveredFrames)
+                .metric("gt_frames_visible", metrics.totalGtFrames);
+        builder.metric("completeness", metrics.completeness)
+                .metric("purity", metrics.purity)
+                .metric("mean_rmse_px", metrics.meanRmsePx);
+        if (identity != null) {
+            builder.metric("identity_switch_rate",
+                            identity.metric("identity_switch_rate"))
+                    .metric("identity_switches",
+                            identity.metric("identity_switches"))
+                    .metric("track_fragmentations",
+                            identity.metric("track_fragmentations"));
+            for (String line : identity.summaryLines) {
+                builder.summary(line);
+            }
         }
+        builder.metric("matched_tracks", metrics.matchedTracks)
+                .metric("matched_track_points", metrics.matchedTrackPoints)
+                .metric("unmatched_tracks", metrics.unmatchedTracks)
+                .metric("total_spots", metrics.totalSpots)
+                .metric("accepted_tracks", metrics.acceptedTracks)
+                .metric("filtered_tracks", metrics.filteredTracks)
+                .metric("mean_track_length", metrics.meanTrackLength);
         builder.summary(String.format(Locale.US,
                 "Tracking V1: matched=%d RMSE=%.4f px completeness=%.3f "
                 + "purity=%.3f",
-                legacyMetrics.matchedTracks, legacyMetrics.meanRmsePx,
-                legacyMetrics.completeness, legacyMetrics.purity));
+                metrics.matchedTracks, metrics.meanRmsePx,
+                metrics.completeness, metrics.purity));
         return builder.build();
     }
 }

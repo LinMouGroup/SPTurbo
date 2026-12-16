@@ -33,10 +33,18 @@ public class SPTFrame extends JFrame {
     private final Runnable workingSetListener = this::refreshWorkingSetOnEdt;
 
     public SPTFrame() {
-        this(new WorkingSet());
+        this(new WorkingSet(), null);
+    }
+
+    public SPTFrame(String initialTabArg) {
+        this(new WorkingSet(), initialTabArg);
     }
 
     SPTFrame(WorkingSet workingSet) {
+        this(workingSet, null);
+    }
+
+    SPTFrame(WorkingSet workingSet, String initialTabArg) {
         if (workingSet == null) {
             throw new IllegalArgumentException("workingSet must not be null");
         }
@@ -58,6 +66,13 @@ public class SPTFrame extends JFrame {
                 new TrackingPanel(workingSet, logPanel.logger()));
         tabs.addTab("Analysis",
                 buildPlaceholder("Analysis", "Available in a future release."));
+        String initialTab = StartupTab.resolveTitle(initialTabArg);
+        if (initialTab != null) {
+            int index = tabs.indexOfTab(initialTab);
+            if (index >= 0) {
+                tabs.setSelectedIndex(index);
+            }
+        }
         tabs.addChangeListener(e -> refreshWorkingSet());
         add(tabs, BorderLayout.CENTER);
 

@@ -162,6 +162,20 @@ public class GuiLayoutTest {
     }
 
     @Test
+    public void initialTabArgumentSelectsRequestedTab() {
+        Assume.assumeFalse("SPTFrame requires a display",
+                GraphicsEnvironment.isHeadless());
+        SPTFrame frame = new SPTFrame("tab=Tracking");
+        try {
+            JTabbedPane tabs = findTabbedPane(frame, 5);
+            assertNotNull("Expected five workbench tabs", tabs);
+            assertEquals("Tracking", tabs.getTitleAt(tabs.getSelectedIndex()));
+        } finally {
+            frame.dispose();
+        }
+    }
+
+    @Test
     public void workbenchStartupLogIsPresent() {
         Assume.assumeFalse("SPTFrame requires a display",
                 GraphicsEnvironment.isHeadless());

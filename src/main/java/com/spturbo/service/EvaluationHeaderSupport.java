@@ -37,7 +37,13 @@ public final class EvaluationHeaderSupport {
             return lines;
         }
         lines.add("section=" + SECTION);
+        lines.add(PREFIX + "ground_truth_available="
+                + String.format(Locale.US, "%.6f",
+                        evaluation.groundTruthAvailable ? 1.0 : 0.0));
         for (Map.Entry<String, Double> entry : evaluation.metrics.entrySet()) {
+            if ("ground_truth_available".equals(entry.getKey())) {
+                continue;
+            }
             lines.add(PREFIX + entry.getKey() + "="
                     + String.format(Locale.US, "%.6f",
                             entry.getValue().doubleValue()));
