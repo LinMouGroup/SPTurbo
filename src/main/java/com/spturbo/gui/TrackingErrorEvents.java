@@ -34,15 +34,18 @@ public final class TrackingErrorEvents {
         public final int frame;
         public final double x;
         public final double y;
+        /** GT-to-track distance, or distance to the nearest track for UNMATCHED. */
+        public final double distancePx;
 
         Event(Type type, int particleId, int trackId, int frame,
-              double x, double y) {
+              double x, double y, double distancePx) {
             this.type = type;
             this.particleId = particleId;
             this.trackId = trackId;
             this.frame = frame;
             this.x = x;
             this.y = y;
+            this.distancePx = distancePx;
         }
     }
 
@@ -97,8 +100,12 @@ public final class TrackingErrorEvents {
                 if (previousTrack != null && previousTrack.intValue() != trackId) {
                     double[] pos = gtPositions.get(key(particleId, frame));
                     if (pos != null) {
+                        double[] track = trackPoint(trackId, frame, tracks);
+                        double distance = track == null ? Double.NaN
+                                : Math.hypot(pos[0] - track[0],
+                                        pos[1] - track[1]);
                         events.add(new Event(Type.FRAGMENTATION, particleId,
-                                trackId, frame, pos[0], pos[1]));
+                                trackId, frame, pos[0], pos[1], distance));
                     }
                 }
                 previousTrack = Integer.valueOf(trackId);
@@ -115,7 +122,10 @@ public final class TrackingErrorEvents {
                     || !frames.containsKey(Integer.valueOf(observation.frame))) {
                 events.add(new Event(Type.UNMATCHED,
                         observation.particleIndex, -1, observation.frame,
-                        observation.obsXpx, observation.obsYpx));
+                        observation.obsXpx, observation.obsYpx,
+                        nearestTrackPointDistance(observation.frame,
+                                observation.obsXpx, observation.obsYpx,
+                                tracks)));
             }
         }
 
@@ -134,14 +144,41 @@ public final class TrackingErrorEvents {
                         pos = gtPositions.get(key(particleId, frame));
                     }
                     if (pos != null) {
+                        double[] gt = gtPositions.get(key(particleId, frame));
+                        double[] track = trackPoint(trackId, frame, tracks);
+                        double distance = gt != null && track != null
+                                ? Math.hypot(gt[0] - track[0],
+                                        gt[1] - track[1]) : Double.NaN;
                         events.add(new Event(Type.SWITCH, particleId,
-                                trackId, frame, pos[0], pos[1]));
+                                trackId, frame, pos[0], pos[1], distance));
                     }
                 }
                 previousParticle = Integer.valueOf(particleId);
             }
         }
         return events;
+    }
+
+    /** Distance from an unmatched GT observation to the nearest track point in its frame. */
+    private static double nearestTrackPointDistance(int frame, double x,
+                                                    double y, List<Track> tracks) {
+        double best = Double.POSITIVE_INFINITY;
+        if (tracks == null) {
+            return Double.NaN;
+        }
+        for (Track track : tracks) {
+            if (track == null) {
+                continue;
+            }
+            for (Track.Point point : track.points()) {
+                if (point.spot.frame != frame) {
+                    continue;
+                }
+                best = Math.min(best,
+                        Math.hypot(point.spot.x - x, point.spot.y - y));
+            }
+        }
+        return Double.isFinite(best) ? best : Double.NaN;
     }
 
     private static double[] trackPoint(int trackId, int frame,

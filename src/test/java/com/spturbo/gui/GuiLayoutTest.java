@@ -17,6 +17,7 @@ import java.util.Set;
 
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -159,6 +160,32 @@ public class GuiLayoutTest {
         } finally {
             frame.dispose();
         }
+    }
+
+    @Test
+    public void reportChartsWindowIsStandaloneFrame() {
+        assertEquals("Report charts must offer standard window controls",
+                JFrame.class, ReportChartsDialog.class.getSuperclass());
+    }
+
+    @Test
+    public void reportChartsDashboardUsesCollapsibleSectionPanels() throws Exception {
+        Class<?> dashboard =
+                Class.forName("com.spturbo.gui.ReportChartsDialog$Dashboard");
+        java.lang.reflect.Field sections =
+                dashboard.getDeclaredField("sections");
+        assertEquals(List.class, sections.getType());
+        Class<?> sectionPanel =
+                Class.forName("com.spturbo.gui.ReportChartsDialog$SectionPanel");
+        assertNotNull(sectionPanel.getDeclaredMethod(
+                "setExpanded", boolean.class));
+        assertEquals(JButton.class,
+                sectionPanel.getDeclaredField("header").getType());
+        Class<?> canvas =
+                Class.forName("com.spturbo.gui.ReportChartsDialog$ChartCanvas");
+        assertNotNull(canvas.getDeclaredMethod("drawAxisTitles",
+                java.awt.Graphics2D.class, int.class, int.class, int.class,
+                int.class, String.class, String.class));
     }
 
     @Test

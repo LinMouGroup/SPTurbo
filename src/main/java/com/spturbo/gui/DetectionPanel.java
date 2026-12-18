@@ -316,7 +316,6 @@ public class DetectionPanel extends JPanel {
         workingSet.setDetectedSpots(result.csvPath);
         openXlsxButton.setEnabled(true);
         viewChartsButton.setEnabled(true);
-        showOverlay(inputImage, result.spots);
     }
 
     private void openXlsx() {

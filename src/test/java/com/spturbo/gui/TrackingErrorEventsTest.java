@@ -30,6 +30,18 @@ public class TrackingErrorEventsTest {
     }
 
     @Test
+    public void unmatchedEventReportsNearestTrackDistance() {
+        GroundTruth truth = truth(Arrays.asList(obs(1, 1, 10, 10)));
+        Track track = new Track(1);
+        track.add(spot(1, 12, 10), false);
+        List<Event> events = TrackingErrorEvents.compute(
+                truth, Arrays.asList(track), 1.0);
+        assertEquals(1, events.size());
+        assertEquals(Type.UNMATCHED, events.get(0).type);
+        assertEquals(2.0, events.get(0).distancePx, 1e-9);
+    }
+
+    @Test
     public void invisibleParticleIsIgnored() {
         GroundTruth truth = truth(Arrays.asList(
                 GroundTruth.Observation.builder()
@@ -51,6 +63,11 @@ public class TrackingErrorEventsTest {
                 truth, Arrays.asList(track), 3.0);
         long switches = count(events, Type.SWITCH);
         assertTrue("expected a switch event", switches >= 1);
+        for (Event event : events) {
+            if (event.type == Type.SWITCH) {
+                assertEquals(0.0, event.distancePx, 1e-9);
+            }
+        }
     }
 
     @Test

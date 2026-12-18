@@ -49,7 +49,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 | 单位 | GUI 用 µm，配置边界乘 1000 转内部 nm；CSV 保留 `*_nm` 且同时记录 µm 注释用 ASCII `um` | 历史兼容 + 非 UTF-8 环境乱码 |
 | GUI 文本 | 所有用户可见文本必须英文；中文只允许在注释和文档 | 固化规则 |
 | GUI 布局 | 主窗口默认 1100×800，主要按钮必须免拉伸可达；`GuiLayoutTest` 做结构自检 | 固化规则 |
-| 结果叠加一致性 | Detection / Tracking 成功后自动显示结果叠加；按钮统一为 `Show Overlay` / `Show Tracks`，用于手动显示或关闭后重新显示；自动叠加失败只写警告、不改变主任务成功状态 | 2026-12-11 用户确认，已写入 `VERIFICATION.md` §3 |
+| 结果叠加一致性 | Detection / Tracking 成功后不自动显示结果叠加；按钮统一为 `Show Overlay` / `Show Tracks`，只在用户点击后显示，关闭后可再次点击重新显示 | 2026-12-18 用户确认，已写入 `VERIFICATION.md` §3 |
 | 报告查看 | 三个面板统一为 `Open XLSX Report` + `View Report Charts`：前者确保 XLSX 最新后用系统默认程序打开，打开失败只警告；后者以 KPI 卡片、带尺度条形图和 Tracking 误差归因对比展示关键指标，颜色分级只作工程参考 | 2026-12-11 用户确认，已写入 `VERIFICATION.md` §3 |
 | 输入按钮布局 | `Select File...` / `Select CSV...` 与 `Use ... Output` 放在路径显示正下方紧邻、左对齐；执行/导出按钮仍在右侧或右下 | 选择按钮属于输入动作，应贴近被操作的路径框；保持“输入在左、执行/输出在右”的总体分区，同时减少视线和鼠标移动 |
 | 输入拖放 | Denoise / Detection 的 `Input Image`、Tracking 的 `Input CSV` 支持拖入单个本地文件；与 `Select ...` 共用 `setInput(...)`，Image 由 `Opener` 校验，CSV 必须 `.csv`；拒绝多文件 / 目录 / 文本，英文 tooltip 不新增组件 | 2026-12-11 用户确认并实现；减少一次文件对话框导航，同时保持“显式选择输入、不读活动图像”的契约 |
@@ -80,9 +80,14 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 - **maxDisplacement 阈值线**：从 tracks CSV 顶部 `#` 注释读 `max_displacement_px`，在 step-size 直方图绘红色虚线；读不到参数就不画，不伪造阈值。
 - **per-frame activity**：每帧活跃轨迹数，用于发现检测失败、drift、漂白或照明异常。
 - **step direction rose**：16 扇区 `atan2(dy, dx)` 极坐标直方图，用于发现方向各向异性或系统漂移。
-- **GT 误差事件空间图**：在报告层用 tracks CSV + 同目录 GT CSV + `maxDisplacement` 半径 + `FrameMatcher.particleTrackMap` 重建 SWITCH / FRAGMENTATION / UNMATCHED 三类事件。**故意不改 evaluator / CSV schema**，避免动评估链路与产物格式；无 GT 时显示 `no ground truth available`，不伪造事件。
+- **GT 误差事件空间图与事件表**：在报告层用 tracks CSV + 同目录 GT CSV + `maxDisplacement` 半径 + `FrameMatcher.particleTrackMap` 重建 SWITCH / FRAGMENTATION / UNMATCHED 三类事件。**故意不改 evaluator / CSV schema**，避免动评估链路与产物格式；无 GT、GT 不可解析或半径无效时 `Events` 组完全不显示，有 GT 时同时给出空间图、每帧互换时间线和可点击事件表（点击行高亮图中事件），零事件显示 `no events detected`，不伪造事件。
+- **无 GT 诊断**：`Diagnostics` 组从 tracks CSV 与同目录 detection CSV 派生 gap 数量/长度分布、近阈值步长占比、最近邻距离、检测点数 vs 活跃轨迹、D/α 可靠拟合数，全部只作 `Info` 人工筛查提示，不替代真值判定。
+- **GT 依赖元素隐藏规则**：任何依赖 GT 的图表或卡片（如 GT 事件图、互换时间线、事件表、Parameter snapshot 的 `GT events` 卡片、GT Comparison / Ablation）在无 GT 时必须完全不显示，不以 `n/a` 占位；只有数值型指标在无真值时才显示 `n/a`。`Detection points` 卡片优先使用 detection CSV 点数；GT-as-detection 流程中若 detection CSV 缺失，可回退为 GT `visible=1` 点数并在 detail 标注 `GT visible`，不得误标为真实检测输出。
+- **报告窗口结构**：顶层容器为 `JPanel + BoxLayout(Y_AXIS)`，各分组为独立 panel、自带 `preferredSize`，由布局管理器排列，避免标题栏与内容重叠；`Dashboard` 实现 `Scrollable` 且纵向不跟随视口拉伸，避免折叠后出现大片空白；窗口为独立顶级 `JFrame`，非模态、不置顶，具备标准最小化 / 最大化 / 关闭按钮，与 ImageJ 主窗口和 SPTurbo 工作台窗口平级。
+- **布局审计**：`ReportChartsLayoutTest` 在测试中记录标题栏、文字、坐标轴标题、刻度标签和图表框的绘制区域，断言无文字/标题栏重叠、无轴标题与刻度重叠、无轴标题溢出图表框；布局问题不应只靠人眼发现。
+- **图表与卡片自动初判**：有可解释模式或阈值的图表在标题后、指标卡片在状态行追加固定枚举的简短判断短语，并用统一诊断强调色显示；卡片不得显示 `Good` / `Bad` / `Warn` / `Info` 字样，颜色仅作辅助；百分比卡片原则上必须定义固定风险色带并加入阈值色，方向（越高越好 / 越低越好）和绿 / 黄 / 红边界必须明确，颜色不代表 GT 判定，也不得显示 `Good` / `Bad` / `Warn` / `Info` 字样；图例统一使用美式拼写 `color`；没有可靠阈值依据的指标不得包装成百分比卡片；`Diagnostic summary` 四张百分比卡片使用固定风险色带（绿/黄/红）：`Tracks with gap links` 为 `<20%` / `20–50%` / `>50%`，`Steps >= 0.8 x maxDisp` 为 `<5%` / `5–20%` / `>20%`，`Reliable D fits` 与 `Reliable alpha fits` 为 `>=50%` / `25–50%` / `<25%`，颜色不代表 GT 判定；所有 rate / ratio / fraction 类指标以百分数显示，计数、距离、时间和倍数保持原单位；初判由 `ReportChartData` 纯计算产生，仅作人工筛查提示，不做 Good/Bad 判定；数据不足时输出 `insufficient data` / `inconclusive` / `not available`，每个初判必须有合成数据单测。
 
-涉及文件：`ReportChartData.java`（拟合、`activeTracksPerFrame`、`stepDirections`、参数与事件读取）、`ReportChartsDialog.java`（三栏布局、色标、虚线叠加、两个新图）、`EvaluationHeaderSupport.readParameters(...)`、新增 `TrackingErrorEvents.java`。测试：`ReportChartDataTest`、`GuiLayoutTest`（α 色标两端断言）、新增 `TrackingErrorEventsTest`。
+涉及文件：`ReportChartData.java`（拟合、gap/密度/近阈值纯计算、参数与事件读取）、`ReportChartsDialog.java`（`JPanel + BoxLayout` 分区、独立内容 panel、卡片/事件表/诊断图、色标、虚线叠加）、`EvaluationHeaderSupport.readParameters(...)`、`TrackingErrorEvents.java`（事件距离）。测试：`ReportChartDataTest`、`GuiLayoutTest`（α 色标、分组结构自检）、`TrackingErrorEventsTest`。
 
 ## 5. 当前已知缺口与待你确认
 

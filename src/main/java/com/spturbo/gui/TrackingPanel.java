@@ -319,26 +319,21 @@ public class TrackingPanel extends JPanel {
                 () -> TrackingService.run(csv, config, logger,
                         SimulationOutputPaths.sourceBaseForTrackingInput(csv),
                         workingSet.groundTruth()),
-                result -> onFinished(result, button, csv));
+                result -> onFinished(result));
     }
 
-    private void onFinished(TrackingResult result, JButton button, Path csv) {
+    private void onFinished(TrackingResult result) {
         workingSet.setTracksCsv(result.tracksPath);
         openXlsxButton.setEnabled(true);
         viewChartsButton.setEnabled(true);
-        showTracks(button, true, csv);
     }
 
     private void showTracks(JButton button) {
-        showTracks(button, false, inputCsv);
+        showTracks(button, inputCsv);
     }
 
-    private void showTracks(JButton button, boolean auto, Path csv) {
+    private void showTracks(JButton button, Path csv) {
         if (csv == null) {
-            if (auto) {
-                logger.log("Tracking overlay skipped: no input CSV.");
-                return;
-            }
             logger.log("ERROR: Show Tracks: Select a spots CSV first.");
             return;
         }
@@ -353,46 +348,27 @@ public class TrackingPanel extends JPanel {
         }
         final double matchRadius = parsedRadius;
 
-        String module = auto ? "Tracking overlay" : "Show Tracks";
-        TaskRunner.run(this, button, logger, module,
+        TaskRunner.run(this, button, logger, "Show Tracks",
                 () -> {
-                    try {
-                        Path truthPath = workingSet.groundTruth();
-                        if (truthPath == null
-                                || !Files.isRegularFile(truthPath)) {
-                            String base =
-                                    SimulationOutputPaths.sourceBaseForTrackingInput(csv);
-                            truthPath = csv.toAbsolutePath().getParent()
-                                    .resolve(SimulationOutputPaths.truthCsvName(base));
-                        }
-                        GroundTruth truth = Files.isRegularFile(truthPath)
-                                ? GroundTruthCsv.read(truthPath) : null;
-                        return new OverlayAttempt(
-                                buildTrackOverlayData(
-                                        csv, truth, matchRadius),
-                                null);
-                    } catch (Exception ex) {
-                        if (auto) {
-                            return new OverlayAttempt(null, ex);
-                        }
-                        throw ex;
+                    Path truthPath = workingSet.groundTruth();
+                    if (truthPath == null
+                            || !Files.isRegularFile(truthPath)) {
+                        String base =
+                                SimulationOutputPaths.sourceBaseForTrackingInput(csv);
+                        truthPath = csv.toAbsolutePath().getParent()
+                                .resolve(SimulationOutputPaths.truthCsvName(base));
                     }
+                    GroundTruth truth = Files.isRegularFile(truthPath)
+                            ? GroundTruthCsv.read(truthPath) : null;
+                    return buildTrackOverlayData(csv, truth, matchRadius);
                 },
-                attempt -> {
-                    if (attempt.error != null) {
-                        logger.log("Tracking overlay skipped: "
-                                + attempt.error.getMessage());
-                        return;
-                    }
-                    OverlayData data = attempt.data;
+                data -> {
                     ImagePlus display = data.image.duplicate();
                     display.setTitle(data.image.getTitle() + " Tracked");
                     RoiEnabler.addTrackOverlay(display, data.tracks,
                             data.truth, data.matchRadius);
                     display.show();
-                    logger.log((auto ? "Tracking overlay shown: "
-                                    : "Tracking overlay: ")
-                            + data.tracks.size()
+                    logger.log("Tracking overlay: " + data.tracks.size()
                             + " track(s) from " + data.tracksPath
                             + " on " + data.tiffPath);
                 });
@@ -423,16 +399,6 @@ public class TrackingPanel extends JPanel {
             }
         }
         throw new IOException("No denoised or raw TIFF found beside " + csv);
-    }
-
-    private static final class OverlayAttempt {
-        final OverlayData data;
-        final Exception error;
-
-        OverlayAttempt(OverlayData data, Exception error) {
-            this.data = data;
-            this.error = error;
-        }
     }
 
     private static final class OverlayData {
