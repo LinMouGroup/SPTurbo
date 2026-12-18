@@ -4,7 +4,7 @@
 >
 > 读完上述两份文件后，继续阅读 [`AI_ONBOARDING.md`](./AI_ONBOARDING.md)：它记录仅靠代码读不出来的产品意图、决策历史、当前缺口与待确认项。
 >
-> **AI 会话协作协议**：先回答问题、讨论清楚后再动手；任何代码或文档改动前必须得到用户明确确认。详见 [`VERIFICATION.md`](./VERIFICATION.md) §8。
+> **AI 会话协作协议**：先回答问题、讨论清楚后再动手，改动前须经明确确认；正文见 [`VERIFICATION.md`](./VERIFICATION.md) §8.1。
 
 SPTurbo 是一个基于 Maven 标准目录结构的小型 Java 项目，主要源码位于 `src/main/java`，构建结果输出到 `target/`。
 它是一个 ImageJ 1.x 插件，菜单入口为 `Plugins > SPTurbo`。当前已实现 **Simulated Data**、**Denoise**、**Detection** 与 **Tracking** 四个面板；
@@ -251,8 +251,8 @@ mvn clean package
 
 2. 确认 `target\SPTurbo_vyyyyMMdd.jar` 生成且包含 `plugins.config`。
 3. 以进程名 `ImageJ` 或可执行文件路径判断 ImageJ 是否运行（不要用窗口标题匹配，避免误判其他编辑器）；若正在运行，先退出，避免 JAR 被占用。若 ImageJ 未响应正常关闭，用户已预先授权 AI 直接强制结束该进程（`Stop-Process -Force`），无需再次询问，随后继续部署并自动重启。
-4. 将 JAR 复制到 `C:\Users\hual\ij154-win-java8\ImageJ\plugins`（同名覆盖即可，不会产生重复菜单），随后按下面的「过期 JAR 自动清理」规则删除旧版本。
-5. 自动启动：`Start-Process "C:\Users\hual\ij154-win-java8\ImageJ\ImageJ.exe" -ArgumentList "-macro", "C:\Users\hual\ij154-win-java8\ImageJ\macros\SPTurboLaunch.ijm"`。宏内容为 `run("SPTurbo", "tab=Tracking");`（`tab=` 值由 AI 按下面的推断规则更新），ImageJ 启动后直接打开 SPTurbo 工作台并选中对应标签。若 ImageJ 已在运行，先退出再部署，避免 JAR 被占用或重复启动。
+4. 将 JAR 复制到 `C:\Users\hual\ij154-win-java8\ImageJ\plugins`（同名覆盖即可，不会产生重复菜单），核对 JAR 大小 / 时间戳 / SHA256 已更新，随后按下面的「过期 JAR 自动清理」规则删除旧版本。
+5. 自动启动：`Start-Process "C:\Users\hual\ij154-win-java8\ImageJ\ImageJ.exe" -ArgumentList "-macro", "C:\Users\hual\ij154-win-java8\ImageJ\macros\SPTurboLaunch.ijm"`。宏内容为 `run("SPTurbo", "tab=Tracking");`（`tab=` 值由 AI 按下面的推断规则更新），ImageJ 启动后直接打开 SPTurbo 工作台并选中对应标签。若 ImageJ 已在运行，先退出再部署，避免 JAR 被占用或重复启动。启动命令执行成功即视为部署完成，不再做进程或窗口确认。
 
 > 当前 SPT 没有独立 `deploy.ps1`；部署由上述 Maven 打包 + 复制流程完成。AI 会话中可直接执行。
 

@@ -18,11 +18,7 @@ SPTurbo 是 ImageJ 1.x 的单粒子追踪（SPT）工作台，菜单入口 `Plug
 
 ### 2.0 AI 协作协议（最高优先级）
 
-- 用户提问时，AI 先回答问题或给出专业判断，不得借机直接改代码、文档或配置。
-- 涉及改动时，先讨论清楚目标、方案、影响与风险；动手前必须得到用户明确确认。用户说“确认”“动手吧”“按方案做”或等价表达才视为确认；只提出需求但尚未确认方案时，只能给分析与建议。
-- 理由：先回答能保证 AI 理解意图，先讨论能暴露设计分歧，先确认能避免 AI 把未确认的解释当成用户指令。该协议与 `VERIFICATION.md` §8.1 同步生效。
-- 部署流程固定包含“自动启动 ImageJ + SPTurbo”：覆盖 JAR 后必须执行 `Start-Process` 启动 ImageJ 并传入固定宏 `C:\Users\hual\ij154-win-java8\ImageJ\macros\SPTurboLaunch.ijm`（形如 `run("SPTurbo", "tab=Tracking");`，`tab=` 值按本次改动文件推断），详见 `README.md`「构建与部署」与本文 §7；不得只在 `plugins` 目录覆盖 JAR 后结束；启动命令执行成功即完成，不再做进程或窗口确认。若 ImageJ 未响应正常关闭，用户已预先授权 AI 直接强制结束该进程（`Stop-Process -Force`）后继续部署，无需再次询问。
-- 部署时自动清理过期 JAR：覆盖复制后、启动前，仅删除 `plugins\SPTurbo_v*.jar` 中非本次部署的旧版本，保留本次 JAR，不碰其他插件或文件；自动执行，无需询问。
+- 协作协议正文见 `VERIFICATION.md` §8.1；部署流程正文见 `README.md`「构建与部署（标准方法）」及其子小节。本文不重复协议与部署细节。
 
 1. `README.md`：目录结构、命名/单位约定、架构、部署流程。**它的第一行强制链式指向 `VERIFICATION.md`**。
 2. `VERIFICATION.md`：规则正文。重点关注 §3 固化领域规则、§4 人工验收、§8 自动加载、§10 Kalman/HMM 边界。
@@ -120,14 +116,7 @@ Phase 0–4 的五阶段计划、讨论过程与 L0–L3 校验结果**已完整
   **PowerShell 下这两个 `-D` 参数必须加引号**，否则 Maven 会把参数误判为 lifecycle phase。
 - 一键基准回归：`run-benchmarks.bat`（或 `run-benchmarks.sh`）。
   黄金真值必须逐字节一致，指标相对快照偏差不超过 `1e-4`。
-- 改动 `com.spturbo.*` 后：`mvn test` / `mvn clean package` 必须通过、静态检查 0 error，
-  然后确认 ImageJ 未运行，覆盖复制到 `C:\Users\hual\ij154-win-java8\ImageJ\plugins\`，
-  并核对 JAR 大小 / 时间戳 / SHA256 已更新；最后自动启动 ImageJ 并通过
-  `C:\Users\hual\ij154-win-java8\ImageJ\macros\SPTurboLaunch.ijm` 宏（形如 `run("SPTurbo", "tab=Tracking");`）打开工作台并直接选中目标标签。
-  启动命令执行成功即视为部署完成；AI 不再做进程或窗口确认，以免给用户增加额外审批步骤。
-  若 ImageJ 未响应正常关闭，用户已预先授权 AI 直接强制结束该进程（`Stop-Process -Force`）后继续部署并自动重启，无需再次询问。
-- 启动标签推断：AI 每次部署按本次改动文件路径更新宏的 `tab=` 值；文件→标签映射与共享文件回退规则见 `README.md`「启动标签自动推断」。共享 / 跨 tab 文件不单独决定标签，沿用宏中上一次的 `tab=` 值（当前 `Tracking`）；参数无法解析时插件保持默认标签，不影响启动。
-- 过期 JAR 清理：覆盖复制后、启动前，仅删除 `plugins\SPTurbo_v*.jar` 中非本次部署的旧版本，保留本次 JAR，不动其他插件/文件；自动执行，无需询问。详见 `README.md`「过期 JAR 自动清理」。
+- 改动 `com.spturbo.*` 后的验证与部署：`mvn test` / `mvn clean package` 必须通过、静态检查 0 error；打包、复制、自动启动、启动标签推断与过期 JAR 清理按 `README.md`「构建与部署（标准方法）」及其子小节执行，本文不重复。
 - 更新快照、门槛或基线版本必须在提交/记录中写明理由；不得为了让测试变绿而静默改断言。
 
 ## 8. 让本文真正生效
